@@ -52,7 +52,15 @@ SELECTED_CLUSTER_FEATURES: tuple[str, ...] = (
 K_CANDIDATES: tuple[int, ...] = (2, 3, 4, 5, 6)
 MIN_CLUSTER_SHARE_PCT: float = 5.0
 ZERO_ACTIVITY_CLUSTER_ID: int = -1
-ZERO_ACTIVITY_LABEL: str = "No Activity (0-60d)"
+ZERO_ACTIVITY_LABEL: str = "No Early Activity"
+
+APPROVED_PROFILE_LABELS: dict[int, str] = {
+    0: "Active Forum Learners",
+    1: "Content-Focused",
+    2: "Quiz-Focused",
+    3: "Low-Engagement",
+    ZERO_ACTIVITY_CLUSTER_ID: ZERO_ACTIVITY_LABEL,
+}
 
 
 def build_clustering_features(
@@ -342,7 +350,12 @@ def run_kmeans_profiling(
             mapping_expr
         )
 
-    labels_map = profile_labels or {i: f"Cluster {i}" for i in range(best_k)}
+    if profile_labels is not None:
+        labels_map = {i: profile_labels.get(i, f"Cluster {i}") for i in range(best_k)}
+    elif best_k == 4:
+        labels_map = {i: APPROVED_PROFILE_LABELS[i] for i in range(best_k)}
+    else:
+        labels_map = {i: f"Cluster {i}" for i in range(best_k)}
     label_expr = F.lit(None).cast("string")
     for cid, lbl in labels_map.items():
         label_expr = F.when(F.col("cluster_id") == F.lit(cid), F.lit(lbl)).otherwise(label_expr)
@@ -353,7 +366,9 @@ def run_kmeans_profiling(
         .drop("raw_cluster")
     )
 
-    zero_label = (profile_labels or {}).get(ZERO_ACTIVITY_CLUSTER_ID, ZERO_ACTIVITY_LABEL)
+    zero_label = (profile_labels or APPROVED_PROFILE_LABELS).get(
+        ZERO_ACTIVITY_CLUSTER_ID, ZERO_ACTIVITY_LABEL
+    )
     zero_assigned = zero_raw.withColumn(
         "cluster_id", F.lit(ZERO_ACTIVITY_CLUSTER_ID).cast("int")
     ).withColumn("profile_label", F.lit(zero_label))

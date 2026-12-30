@@ -177,13 +177,21 @@ def plot_q3_assessment_behavior(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.8), dpi=160, sharey=True)
 
-    # Panel A: Score bands + Not Submitted context bar
+    # Panel A: Score bands + Not Submitted & Banked context bars
     ax0 = axes[0]
     band_df = q3_all["score_band_summary"].copy()
-    labels = ["Not\nSubmitted", *[str(b) for b in band_df["score_band"]]]
-    rates = [q3_all["not_submitted_pass_rate_pct"], *band_df["pass_rate_pct"].tolist()]
-    counts = [q3_all["n_not_submitted"], *band_df["n"].tolist()]
-    palette = ["#9d9d9d", "#e45756", "#f58518", "#72b7b2", "#2ca02c"]
+    labels = ["Not\nSubmitted", "Banked\n(Prior)", *[str(b) for b in band_df["score_band"]]]
+    rates = [
+        q3_all["not_submitted_pass_rate_pct"],
+        q3_all["banked_pass_rate_pct"],
+        *band_df["pass_rate_pct"].tolist(),
+    ]
+    counts = [
+        q3_all["n_not_submitted"],
+        q3_all["n_banked"],
+        *band_df["n"].tolist(),
+    ]
+    palette = ["#9d9d9d", "#b279a2", "#e45756", "#f58518", "#72b7b2", "#2ca02c"]
 
     x0 = np.arange(len(labels))
     bars0 = ax0.bar(x0, rates, color=palette, width=0.6, edgecolor="#222222", linewidth=0.7)

@@ -1,6 +1,15 @@
 # Phase 2 Analysis Findings (Questions 1–4)
 
-Reproducible analysis of the Open University Learning Analytics Dataset (OULAD) answering Questions 1–4 via PostgreSQL SQL queries (`sql/`), Python statistical tests (`src/analysis.py`), and Spark ML behavioral clustering (`src/clustering.py`). All SQL summaries were cross-validated against independent PySpark calculations on `data/processed/star/` Parquet outputs (`0` discrepancies).
+## Key Takeaways (One-Sentence Answers)
+
+1. **Consistency vs. Volume:** Students who logged in frequently with lower click volume were associated with a **4.4 percentage-point higher pass rate** than infrequent high-click students (64.5% vs. 60.1%, CMH OR = 1.21, $p = 0.005$), though the effect size is very small (Cramér's $V = 0.045$).
+2. **Resource Usage:** Passing students recorded higher raw clicks across every VLE resource type and devoted a modestly larger share of their clicks to wikis ($r_{rb} = +0.157$), forums ($+0.148$), quizzes ($+0.088$), and course content ($+0.071$), whereas non-passing students had slightly higher shares on navigation and static pages (`subpage`, `homepage`, `resource`).
+3. **First Assessment Behavior:** Higher first-assessment scores ($r_{rb} = +0.332$, Spearman $\rho = +0.314$) and on-time submissions (68.0% vs. 50.4% pooled; within-course CMH OR = 3.51 across all 19 mixed presentations) were moderately associated with passing, while true non-submitters (excluding 477 banked prior-term transfers) passed at only **6.3%**.
+4. **Student Profiles:** Within-course standardized K-Means identified four active behavioral profiles—**Active Forum Learners** (73.6% pass), **Content-Focused** (58.3%), **Quiz-Focused** (57.4%), and **Low-Engagement** (44.9%)—plus a separate **No Early Activity** group (8.8% pass), with meaningful outcome differences (Cramér's $V = 0.225$) despite moderate-to-weak cluster separation (Silhouette = 0.347).
+
+*All findings below are observational associations on the Open University Learning Analytics Dataset (OULAD) and do not establish causal effects. Reproducible via `sql/`, `src/analysis.py`, `src/clustering.py`, and `python3 -m src.run_phase2`; all PostgreSQL query outputs were cross-validated against independent PySpark calculations (`0` discrepancies).*
+
+---
 
 ## Common Cohort & Fairness Controls
 
@@ -40,9 +49,9 @@ To prevent early withdrawals from artificially inflating engagement–outcome re
 - **Course-presentation stratified check (CMH, 22 strata):** $\chi^2_{\text{CMH}} = 7.86$, $p = 0.0051$, **common OR = 1.21** (95% CI: 1.06–1.39); High Frequency / Low Volume had higher pass rates in **15 of 22** presentations.
 - **Single-student sensitivity (`n = 1,826` vs. `1,582`):** $\Delta = +4.24$ pp (65.12% vs. 60.87%), $\chi^2 = 6.56$, $p = 0.0105$, OR = 1.20 (95% CI: 1.04–1.38), Cramér's $V = 0.044$, CMH OR = 1.21 (15/22 strata). **Unchanged.**
 
-**Answer:** Regular logins with lower click volume outperform infrequent high-click bursts by **4.4 percentage points** (64.5% vs. 60.1%, CMH OR = 1.21, $p = 0.005$). However, the effect size is **very small** (Cramér's $V = 0.045$), and the two off-diagonal groups together represent only 14.2% of the cohort; the dominant divide is between students high on both dimensions (75.6% pass) versus low on both (39.6% pass).
+**Answer:** Regular logins with lower click volume are associated with a **4.4 percentage-point higher pass rate** than infrequent high-click bursts (64.5% vs. 60.1%, CMH OR = 1.21, $p = 0.005$). However, the effect size is **very small** (Cramér's $V = 0.045$), and the two off-diagonal groups together represent only 14.2% of the cohort; the dominant divide is between students high on both dimensions (75.6% pass) versus low on both (39.6% pass).
 
-**Limitations:** Observational association only (cannot claim causal impact of study spacing). Median splits discretize continuous behavior and ignore *how* sessions are distributed within the 60-day window.
+**Limitations:** Observational association only (cannot claim causal impact of study spacing). Median splits discretize continuous behavior and ignore how sessions are distributed within the 60-day window.
 
 ---
 
@@ -66,9 +75,9 @@ To prevent early withdrawals from artificially inflating engagement–outcome re
 
 ![Q2 Resource Usage](figures/q2_resource_usage.png)
 
-**Answer:** In raw click volume, passing students interact substantially more with every single resource category ($r_{rb} = +0.15$ to $+0.37$), mostly reflecting higher total engagement. Once normalized by total clicks (relative share), passing students devote a modestly larger share to active learning and discussion resources—**wikis (`ouwiki`, $r_{rb} = +0.157$)**, **forums (`forumng`, $+0.148$)**, **quizzes ($+0.088$)**, and **course content ($+0.071$)**—whereas non-passing students spend a slightly higher share on navigation and static pages (`subpage` $-0.131$, `homepage` $-0.087$, `resource` $-0.086$). Single-student sensitivity confirms every core pattern (while `url` share becomes non-significant at $r_{rb} = +0.007$, $p_{\text{Holm}} = 0.557$).
+**Answer:** In raw click volume, passing students interact more with every resource category ($r_{rb} = +0.15$ to $+0.37$), largely reflecting higher overall engagement. Once normalized by total clicks (relative share), passing students show a modestly higher share on interactive and study resources—**wikis (`ouwiki`, $r_{rb} = +0.157$)**, **forums (`forumng`, $+0.148$)**, **quizzes ($+0.088$)**, and **course content ($+0.071$)**—while non-passing students have a slightly higher share on navigation and static pages (`subpage` $-0.131$, `homepage` $-0.087$, `resource` $-0.086$). Single-student sensitivity confirms every core pattern (while `url` share becomes non-significant at $r_{rb} = +0.007$, $p_{\text{Holm}} = 0.557$).
 
-**Limitations:** Click counts do not measure reading time or depth of comprehension; a student who downloads a PDF (`resource`) once and studies offline generates fewer clicks than one repeatedly browsing online pages. Share effects are all small ($|r_{rb}| \le 0.16$).
+**Limitations:** Click counts do not measure reading time or comprehension; a student who downloads a PDF (`resource`) once and studies offline generates fewer clicks than one browsing online pages. Share effects are all small ($|r_{rb}| \le 0.16$).
 
 ---
 
@@ -76,34 +85,39 @@ To prevent early withdrawals from artificially inflating engagement–outcome re
 
 **Question:** How strongly are the first scheduled assessment score and late submission associated with final course outcome?
 
-**How it was measured:** Evaluated on the 60-day enrolled cohort (`sql/q3_assessment_behavior.sql`), excluding `is_banked = 1` transferred scores (already filtered in Phase 1). Among 26,268 cohort registrations, **23,693 (90.20%)** submitted the first scheduled non-Exam assessment (18 with `NULL` score) and **2,575 (9.80%)** did not submit (**11.18%** pass rate, reported as context without imputing zeros).
+**How it was measured:** Evaluated on the 60-day enrolled cohort (`sql/q3_assessment_behavior.sql`). Among 26,268 cohort registrations:
+- **23,693 (90.20%)** submitted the current-term first scheduled non-Exam assessment (`is_banked = 0`; 18 had `NULL` score).
+- **477 (1.82%)** had their first scheduled assessment transferred from a prior presentation (`first_assessment_banked = TRUE`, pass rate **32.70%**) and were separated from non-submitters rather than treated as missing work.
+- **2,098 (7.99%)** genuinely did not submit the first assessment (pass rate **6.29%**, reported as context without imputing zero scores).
 - **Q3a (Score, `n = 23,675`):** Two-sided Mann–Whitney U ($r_{rb}$) comparing Passed vs. Not Passed, plus Spearman $\rho$ across the 4 ordinal outcomes (`Withdrawn < Fail < Pass < Distinction`).
 - **Q3b (Timeliness, `n = 23,693`):** Pearson $\chi^2$ + 19-stratum CMH test comparing `Submitted On Time` (`n = 17,960`) vs. `Submitted Late` (`n = 5,733`).
 - **Due-date > 60 sensitivity check:** Across all 22 presentations, **3 presentations (`GGG 2013J`, `GGG 2014B`, `GGG 2014J`)** have their first assessment due on **day 61** (1 day past the 60-day cutoff), affecting **2,400** cohort registrations (**2,036** submitted). Results were re-computed excluding `GGG`.
 
 | Comparison | Main Cohort (All 22 Courses) | Excluding `due_date > 60` (`GGG`, -2,400 rows) | Single Student / Earliest Reg |
 |---|---|---|---|
+| **Banked First Assessment (`is_banked = 1`)** | `n = 477`, pass rate **32.70%** | `n = 474`, pass rate **32.28%** | `n = 150`, pass rate **34.67%** |
+| **True Non-Submitters (excl. banked)** | `n = 2,098`, pass rate **6.29%** | `n = 1,737`, pass rate **5.18%** | `n = 1,832`, pass rate **6.06%** |
 | **Q3a: Score (Passed vs. Not Passed)** | Median 80 vs. 70 (+10 pts), **$r_{rb} = +0.332$**, $p < 10^{-300}$ | Median 82 vs. 70 (+12 pts), **$r_{rb} = +0.351$**, $p < 10^{-300}$ | Median 80 vs. 70 (+10 pts), **$r_{rb} = +0.322$**, $p < 10^{-300}$ |
 | **Q3a: Score vs. 4-level Outcome** | **Spearman $\rho = +0.314$**, $p < 10^{-300}$ | **Spearman $\rho = +0.338$**, $p < 10^{-300}$ | **Spearman $\rho = +0.305$**, $p < 10^{-300}$ |
 | **Q3b: On Time vs. Late Pass Rate** | 67.96% vs. 50.44% (**+17.51 pp**), OR = **2.08**, $V = 0.156$ | 67.14% vs. 50.61% (**+16.54 pp**), OR = **1.99**, $V = 0.149$ | 68.30% vs. 49.75% (**+18.55 pp**), OR = **2.18**, $V = 0.159$ |
 | **Q3b: Course-Stratified CMH** | **CMH OR = 3.51** (95% CI: 3.18–3.88), 19/19 strata | **CMH OR = 3.51** (95% CI: 3.16–3.90), 16/16 strata | **CMH OR = 3.51** (95% CI: 3.17–3.88), 19/19 strata |
 
+**Why crude OR (2.08) rises to CMH OR (3.51):** In three presentations (`CCC 2014B`, `CCC 2014J`, `DDD 2013B`), the first scheduled assessment is a computer-marked assessment (`CMA`) whose recorded `date_submitted` exceeds `due_date` for **100% of submitters** (`n = 3,773`, `min_days_late = 2`, pass rate **56.43%**), contributing 65.8% of all pooled "late" rows and pulling the unstratified late pass rate up from **38.93%** (the 1,960 genuinely late `TMA` submissions in the other 19 presentations) to 50.44%. Course stratification (CMH) excludes those three zero-contrast `CMA` strata and isolates the 19 mixed presentations (`67.96%` on-time vs. `38.93%` late; **CMH OR = 3.51**, favoring on-time submission in all 19/19 presentations).
+
 ![Q3 First Assessment Behavior](figures/q3_assessment_behavior.png)
 
-**Answer:** Both first-assessment score and timeliness show moderate, highly consistent associations with passing. Passing students score a median of 10 points higher ($r_{rb} = +0.332$, Spearman $\rho = +0.314$), and on-time submitters pass at **68.0%** versus **50.4%** for late submitters (+17.5 pp; within-course stratified **CMH OR = 3.51**, favoring on-time submission in all 19 informative course presentations). Excluding the three `GGG` presentations (`due_date = 61`) and restricting to one registration per student leave all findings intact.
+**Answer:** Both first-assessment score and on-time submission show moderate, consistent associations with passing: passing students score a median of 10 points higher ($r_{rb} = +0.332$, Spearman $\rho = +0.314$), on-time submitters pass at markedly higher rates within every mixed course presentation (68.0% vs. 38.9%, CMH OR = 3.51), and true non-submitters pass at only 6.3% (compared with 32.7% for students with banked prior-term transfers). Excluding `GGG` (`due_date = 61`) and restricting to one registration per student leave all conclusions intact.
 
-**Limitations:** **The first assessment score directly contributes to the final course grade**, introducing partial mathematical coupling (endogeneity) between predictor and outcome. In addition, 3 presentations had zero recorded late submissions (excluded from CMH strata), and late-submission policies vary by module and assessment type (`TMA` vs. `CMA`).
+**Limitations:** **The first assessment score directly contributes to the final course grade**, introducing partial mathematical coupling (endogeneity) between predictor and outcome. In addition, the three `CMA`-first presentations (`CCC 2014B`, `CCC 2014J`, `DDD 2013B`) record 100% post-due submission dates due to batch logging rather than individual student lateness.
 
 ---
 
 ## Question 4: Student Behavioral Profiles (K-Means)
 
-> **Status:** Profile names are temporary placeholders (`Cluster 0`–`Cluster 3`) pending user approval of final profile names.
-
-**How it was measured:** Built in Spark ML (`src/clustering.py`) on the 60-day enrolled cohort (`n = 26,268`):
-1. **Zero-activity separation:** **544** registrations (2.07% of cohort, 531 unique students) had zero VLE clicks during days `<= 60`. They were excluded from K-Means and retained as a separate group (`cluster_id = -1`, pass rate **8.82%**, Fail 77.94%).
-2. **Feature parsimony (collinearity audit):** Candidate within-course z-scored correlations on the 25,724 active students showed strong redundancy among `log_total_clicks_60` ($r = 0.813$ with `active_days_60`, $r = 0.741$ with `log_clicks_per_day_60`), `activity_span_60` ($r = 0.617$ with `active_days_60`), `distinct_activity_types_60` ($r = 0.594$), and `share_homepage_60` ($r = -0.580$ with `log_clicks_per_day_60`). Dropping those left **5 low-collinearity features** (all pairwise $|r| \le 0.400$): `active_days_60`, `log_clicks_per_day_60`, `share_oucontent_60`, `share_forumng_60`, and `share_quiz_60`. `final_result` was strictly excluded from clustering.
-3. **Within-course standardization:** Each feature was z-scored within `(code_module, code_presentation)` (with safe zero-variance guard `std = 0 -> z = 0.0`) before `VectorAssembler` → `StandardScaler` → `KMeans(seed=42)`, so profiles measure relative student behavior rather than course structure.
+**How it was measured:** Built in Spark ML (`src/clustering.py`) on the 60-day enrolled cohort (`n = 26,268`) and persisted to Parquet (`data/processed/star/student_profiles`) and PostgreSQL (`student_profiles`):
+1. **Zero-activity separation:** **544** registrations (2.07% of cohort, 531 unique students) had zero VLE clicks during days `<= 60`. They were excluded from K-Means and stored as a separate profile (`No Early Activity`, `cluster_id = -1`, pass rate **8.82%**, Fail 77.94%).
+2. **Feature parsimony (collinearity audit):** Within-course z-scored correlations on the 25,724 active students showed strong redundancy among `log_total_clicks_60` ($r = 0.813$ with `active_days_60`, $r = 0.741$ with `log_clicks_per_day_60`), `activity_span_60` ($r = 0.617$ with `active_days_60`), `distinct_activity_types_60` ($r = 0.594$), and `share_homepage_60` ($r = -0.580$ with `log_clicks_per_day_60`). Dropping those left **5 low-collinearity features** (all pairwise $|r| \le 0.400$): `active_days_60`, `log_clicks_per_day_60`, `share_oucontent_60`, `share_forumng_60`, and `share_quiz_60`. `final_result` was strictly excluded from clustering (verified by a unit-level target-flip leakage test).
+3. **Within-course standardization:** Each feature was z-scored within `(code_module, code_presentation)` (with zero-variance guard `std = 0 -> z = 0.0`) before `VectorAssembler` → `StandardScaler` → `KMeans(seed=42)`, so profiles reflect relative student behavior rather than course scale.
 4. **Pre-registered $k$ selection rule:** Highest Silhouette score among $k \in \{2, 3, 4, 5, 6\}$ with smallest cluster share $\ge 5\%$.
 
 | $k$ | Silhouette (`squaredEuclidean`) | Smallest Cluster (`n`) | Smallest Cluster (%) | Eligible ($\ge 5\%$) | Selected |
@@ -116,29 +130,29 @@ To prevent early withdrawals from artificially inflating engagement–outcome re
 
 ### Profile Summaries (`student_profiles`, `n = 26,268`)
 
-| Profile | `n` (% Cohort) | Pass Rate | Distinction / Pass / Fail / Wd | Mean Active Days | Median Clicks | Mean Clicks/Day | Median Max Gap | Content % | Forum % | Quiz % |
-|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|
-| **Cluster 0** | 8,313 (31.65%) | **73.64%** | 19.0% / 54.7% / 15.3% / 11.1% | 39.5 | 743 | 23.6 | 6.0 d | 15.0% | **36.9%** | 7.8% |
-| **Cluster 1** | 6,987 (26.60%) | **58.25%** | 9.9% / 48.4% / 26.7% / 15.1% | 23.7 | 386 | 20.7 | 10.0 d | **38.0%** | 11.2% | 8.3% |
-| **Cluster 2** | 3,723 (14.17%) | **57.43%** | 9.2% / 48.3% / 28.2% / 14.4% | 19.7 | 331 | 23.4 | 12.0 d | 16.7% | 10.9% | **38.7%** |
-| **Cluster 3** | 6,701 (25.51%) | **44.87%** | 6.1% / 38.8% / 36.4% / 18.7% | 16.2 | 160 | 11.2 | 12.0 d | 14.8% | 17.6% | 7.9% |
-| *No Activity (0–60d)* | *544 (2.07%)* | ***8.82%*** | *1.3% / 7.5% / 77.9% / 13.2%* | *0.0* | *0* | *0.0* | *—* | *0.0%* | *0.0%* | *0.0%* |
+| ID | Profile | `n` (% Cohort) | Pass Rate | Distinction / Pass / Fail / Wd | Mean Active Days | Median Clicks | Mean Clicks/Day | Median Max Gap | Content % | Forum % | Quiz % |
+|---:|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | **Active Forum Learners** | 8,313 (31.65%) | **73.64%** | 19.0% / 54.7% / 15.3% / 11.1% | 39.5 | 743 | 23.6 | 6.0 d | 15.0% | **36.9%** | 7.8% |
+| 1 | **Content-Focused** | 6,987 (26.60%) | **58.25%** | 9.9% / 48.4% / 26.7% / 15.1% | 23.7 | 386 | 20.7 | 10.0 d | **38.0%** | 11.2% | 8.3% |
+| 2 | **Quiz-Focused** | 3,723 (14.17%) | **57.43%** | 9.2% / 48.3% / 28.2% / 14.4% | 19.7 | 331 | 23.4 | 12.0 d | 16.7% | 10.9% | **38.7%** |
+| 3 | **Low-Engagement** | 6,701 (25.51%) | **44.87%** | 6.1% / 38.8% / 36.4% / 18.7% | 16.2 | 160 | 11.2 | 12.0 d | 14.8% | 17.6% | 7.9% |
+| -1 | *No Early Activity* | *544 (2.07%)* | ***8.82%*** | *1.3% / 7.5% / 77.9% / 13.2%* | *0.0* | *0* | *0.0* | *—* | *0.0%* | *0.0%* | *0.0%* |
 
-### Course Distribution Audit (Active Clusters)
+### Course Distribution Audit (Active Profiles)
 
-| Cluster | Modules Present | Presentations Present | `AAA` | `BBB` | `CCC` | `DDD` | `EEE` | `FFF` | `GGG` |
+| Profile | Modules Present | Presentations Present | `AAA` | `BBB` | `CCC` | `DDD` | `EEE` | `FFF` | `GGG` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | *Active Cohort Baseline* | *7* | *22* | *2.7%* | *23.4%* | *12.2%* | *19.2%* | *9.5%* | *24.3%* | *8.8%* |
-| Cluster 0 | 7 | 22 | 2.6% | 25.8% | 9.0% | 24.6% | 9.5% | 20.5% | 8.0% |
-| Cluster 1 | 7 | 22 | 4.1% | 17.8% | 8.8% | 20.7% | 10.9% | 26.9% | 10.7% |
-| Cluster 2 | 6 | 20 | 0.0% | 26.2% | 23.9% | 1.2% | 13.3% | 32.4% | 3.0% |
-| Cluster 3 | 7 | 22 | 3.0% | 24.6% | 13.3% | 20.7% | 5.8% | 21.8% | 10.9% |
+| Active Forum Learners | 7 | 22 | 2.6% | 25.8% | 9.0% | 24.6% | 9.5% | 20.5% | 8.0% |
+| Content-Focused | 7 | 22 | 4.1% | 17.8% | 8.8% | 20.7% | 10.9% | 26.9% | 10.7% |
+| Quiz-Focused | 6 | 20 | 0.0% | 26.2% | 23.9% | 1.2% | 13.3% | 32.4% | 3.0% |
+| Low-Engagement | 7 | 22 | 3.0% | 24.6% | 13.3% | 20.7% | 5.8% | 21.8% | 10.9% |
 
-- **Cluster vs. course association:** Small (cluster × module Cramér's $V = 0.168$, cluster × presentation $V = 0.178$). Clusters 0, 1, and 3 span all 22 presentations close to baseline shares. Cluster 2 (quiz-focused) spans 6 modules / 20 presentations because `AAA` offers no quizzes in OULAD and `DDD` has minimal early quiz share.
-- **Post-hoc outcome comparison:** Active clusters differ significantly in binary pass rate ($\chi^2 = 1297.23$, $p = 5.9 \times 10^{-281}$, **Cramér's $V = 0.225$**; single-student sensitivity $V = 0.216$; including separate No Activity group $V = 0.266$).
+- **Cluster vs. course association:** Small (cluster × module Cramér's $V = 0.168$, cluster × presentation $V = 0.178$). **Active Forum Learners**, **Content-Focused**, and **Low-Engagement** span all 22 presentations close to baseline shares. **Quiz-Focused** spans 6 modules / 20 presentations because `AAA` offers no quizzes in OULAD and `DDD` has minimal early quiz share.
+- **Post-hoc outcome comparison:** Active profiles differ meaningfully in binary pass rate ($\chi^2 = 1297.23$, $p = 5.9 \times 10^{-281}$, **Cramér's $V = 0.225$**; single-student sensitivity $V = 0.216$; including separate **No Early Activity** group $V = 0.266$).
 
 ![Q4 Student Profiles](figures/q4_student_profiles.png)
 
-**Answer:** Within-course standardized K-Means selects **$k = 4$** active behavioral profiles (plus the separate 544-student zero-activity group with an 8.8% pass rate): high-frequency forum-engaged learners (`Cluster 0`, 73.6% pass), content-focused learners (`Cluster 1`, 58.3% pass), quiz-focused learners (`Cluster 2`, 57.4% pass), and low-engagement learners (`Cluster 3`, 44.9% pass). Course outcomes differ meaningfully across profiles (Cramér's $V = 0.225$, spanning nearly 29 percentage points among active students).
+**Answer:** Within-course standardized K-Means identifies **$k = 4$** active behavioral profiles (**Active Forum Learners**, **Content-Focused**, **Quiz-Focused**, and **Low-Engagement**) alongside the separate **No Early Activity** group (544 registrations, 8.8% pass rate). Pass rates across active profiles span nearly 29 percentage points (44.9% to 73.6%, Cramér's $V = 0.225$), showing clear outcome association without using outcome labels during clustering.
 
-**Limitations:** **The best Silhouette score is moderate-to-weak (`0.3467`)** and nearly tied with $k = 3$ (`0.3459`), indicating that student behaviors form a continuous spectrum rather than sharply separated clusters. Cluster 2 naturally draws primarily from modules that offer early quizzes (`BBB`, `CCC`, `EEE`, `FFF`).
+**Limitations:** **The best Silhouette score is moderate-to-weak (`0.3467`)** and nearly tied with $k = 3$ (`0.3459`), indicating that student behaviors form a continuous spectrum rather than sharply separated clusters. **Quiz-Focused** naturally concentrates in modules that offer early quizzes (`BBB`, `CCC`, `EEE`, `FFF`).
