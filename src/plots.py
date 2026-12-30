@@ -215,13 +215,17 @@ def plot_q3_assessment_behavior(
     )
     sns.despine(ax=ax0)
 
-    # Panel B: On Time vs Late
+    # Panel B: On Time vs Late across the 19 mixed presentations (excludes 3 100%-late CMA courses)
     ax1 = axes[1]
     late = q3_all["late_test"]
     cmh = q3_all["late_cmh"]
-    t_labels = ["Submitted\nOn Time", "Submitted\nLate"]
-    t_rates = [late["pass_rate_a_pct"], late["pass_rate_b_pct"]]
-    t_counts = [late["n_a"], late["n_b"]]
+    lc = q3_all["late_confounding"]
+    mixed_late_rate = lc["mixed_course_late_pass_rate_pct"]
+    mixed_late_n = lc["mixed_course_late_rows"]
+    mixed_diff_pp = late["pass_rate_a_pct"] - mixed_late_rate
+    t_labels = ["Submitted\nOn Time", "Submitted Late\n(19 Mixed)"]
+    t_rates = [late["pass_rate_a_pct"], mixed_late_rate]
+    t_counts = [late["n_a"], mixed_late_n]
     x1 = np.arange(2)
     bars1 = ax1.bar(
         x1,
@@ -243,8 +247,8 @@ def plot_q3_assessment_behavior(
     ax1.set_xticks(x1)
     ax1.set_xticklabels(t_labels, fontsize=10)
     ax1.set_title(
-        f"Timeliness (Δ={late['diff_pp']:+.1f} pp, CMH OR={cmh['common_or']:.2f})",
-        fontsize=11,
+        f"Timeliness — 19 Mixed Courses (Δ={mixed_diff_pp:+.1f} pp, CMH OR={cmh['common_or']:.2f})",
+        fontsize=10.5,
         fontweight="bold",
     )
     sns.despine(ax=ax1)

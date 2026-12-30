@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import pandas as pd
 import pytest
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
 from src.clustering import (
+    APPROVED_PROFILE_LABELS,
     SELECTED_CLUSTER_FEATURES,
     ZERO_ACTIVITY_CLUSTER_ID,
     build_clustering_features,
     run_kmeans_profiling,
     select_best_k,
     standardize_within_course,
+    validate_profile_labels,
 )
 
 
@@ -85,6 +88,37 @@ def test_select_best_k_enforces_min_cluster_share_rule() -> None:
     ]
     chosen = select_best_k(metrics, min_cluster_share_pct=5.0)
     assert chosen["k"] == 4
+
+
+def test_validate_profile_labels_passes_when_matching_and_raises_on_mismatch() -> None:
+    valid_means = pd.DataFrame(
+        [
+            (0, 0.37, 0.15, 0.08),
+            (1, 0.11, 0.38, 0.08),
+            (2, 0.11, 0.17, 0.39),
+            (3, 0.18, 0.15, 0.08),
+        ],
+        columns=["cluster_id", "share_forumng_60", "share_oucontent_60", "share_quiz_60"],
+    )
+    validate_profile_labels(valid_means, APPROVED_PROFILE_LABELS)
+
+    # Swapping cluster 1 (Content-Focused) and cluster 2 (Quiz-Focused) must raise ValueError.
+    swapped = {
+        **APPROVED_PROFILE_LABELS,
+        1: "Quiz-Focused",
+        2: "Content-Focused",
+    }
+    with pytest.raises(ValueError, match="Profile label mismatch"):
+        validate_profile_labels(valid_means, swapped)
+
+    # Assigning Active Forum Learners to a cluster without highest forum share must raise.
+    wrong_forum = {
+        **APPROVED_PROFILE_LABELS,
+        0: "Low-Engagement",
+        3: "Active Forum Learners",
+    }
+    with pytest.raises(ValueError, match="Active Forum Learners"):
+        validate_profile_labels(valid_means, wrong_forum)
 
 
 def test_standardize_within_course_zero_mean_and_zero_variance_safe(spark: SparkSession) -> None:

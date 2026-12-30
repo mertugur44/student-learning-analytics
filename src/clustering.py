@@ -233,13 +233,50 @@ def select_best_k(
     k_metrics: list[dict[str, Any]],
     min_cluster_share_pct: float = MIN_CLUSTER_SHARE_PCT,
 ) -> dict[str, Any]:
-    """Fixed pre-registered rule: highest Silhouette among k with smallest cluster >= 5%."""
+    """Fixed pre-specified rule: highest Silhouette among k with smallest cluster >= 5%."""
     eligible = [m for m in k_metrics if m["min_cluster_pct"] >= min_cluster_share_pct]
     if not eligible:
         raise ValueError(
             f"No k satisfied minimum cluster share >= {min_cluster_share_pct:.1f}%: {k_metrics}"
         )
     return max(eligible, key=lambda m: (m["silhouette"], -m["k"]))
+
+
+def validate_profile_labels(
+    cluster_means: pd.DataFrame,
+    labels_map: dict[int, str],
+) -> None:
+    """Verify semantic invariants before attaching approved profile names to cluster IDs.
+
+    Raises ValueError if cluster ordering drifts so labels can never attach to the wrong profile:
+      - 'Active Forum Learners' must have the highest mean share_forumng_60
+      - 'Content-Focused' must have the highest mean share_oucontent_60
+      - 'Quiz-Focused' must have the highest mean share_quiz_60
+    """
+    required_dominance = {
+        "Active Forum Learners": "share_forumng_60",
+        "Content-Focused": "share_oucontent_60",
+        "Quiz-Focused": "share_quiz_60",
+    }
+    label_to_id = {lbl: cid for cid, lbl in labels_map.items() if cid >= 0}
+    stats_by_id = cluster_means.set_index("cluster_id")
+
+    for label, metric_col in required_dominance.items():
+        if label not in label_to_id:
+            continue
+        assigned_id = label_to_id[label]
+        if assigned_id not in stats_by_id.index:
+            raise ValueError(
+                f"Profile label '{label}' references missing cluster_id={assigned_id}."
+            )
+        top_id = int(stats_by_id[metric_col].idxmax())
+        if top_id != assigned_id:
+            raise ValueError(
+                f"Profile label mismatch for '{label}' (cluster_id={assigned_id}): "
+                f"highest mean {metric_col} belongs to cluster_id={top_id} "
+                f"({stats_by_id.loc[top_id, metric_col]:.4f} vs. "
+                f"{stats_by_id.loc[assigned_id, metric_col]:.4f})."
+            )
 
 
 def run_kmeans_profiling(
@@ -356,15 +393,24 @@ def run_kmeans_profiling(
         labels_map = {i: APPROVED_PROFILE_LABELS[i] for i in range(best_k)}
     else:
         labels_map = {i: f"Cluster {i}" for i in range(best_k)}
+
+    active_reindexed = active_with_raw.withColumn("cluster_id", mapping_expr).drop("raw_cluster")
+    cluster_means_pd = (
+        active_reindexed.groupBy("cluster_id")
+        .agg(
+            F.avg("share_oucontent_60").alias("share_oucontent_60"),
+            F.avg("share_forumng_60").alias("share_forumng_60"),
+            F.avg("share_quiz_60").alias("share_quiz_60"),
+        )
+        .toPandas()
+    )
+    validate_profile_labels(cluster_means_pd, labels_map)
+
     label_expr = F.lit(None).cast("string")
     for cid, lbl in labels_map.items():
         label_expr = F.when(F.col("cluster_id") == F.lit(cid), F.lit(lbl)).otherwise(label_expr)
 
-    active_assigned = (
-        active_with_raw.withColumn("cluster_id", mapping_expr)
-        .withColumn("profile_label", label_expr)
-        .drop("raw_cluster")
-    )
+    active_assigned = active_reindexed.withColumn("profile_label", label_expr)
 
     zero_label = (profile_labels or APPROVED_PROFILE_LABELS).get(
         ZERO_ACTIVITY_CLUSTER_ID, ZERO_ACTIVITY_LABEL
