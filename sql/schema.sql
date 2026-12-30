@@ -1,0 +1,109 @@
+-- Star schema for Open University Learning Analytics Dataset (OULAD)
+-- Dimensions: dim_course, dim_student, dim_activity_type
+-- Facts: fact_student_course, fact_daily_activity
+-- Audit: data_quality_report
+
+CREATE TABLE IF NOT EXISTS dim_course (
+    code_module VARCHAR(16) NOT NULL,
+    code_presentation VARCHAR(16) NOT NULL,
+    module_presentation_length INTEGER NOT NULL,
+    PRIMARY KEY (code_module, code_presentation)
+);
+
+-- Contains only attributes verified invariant per id_student across all courses/presentations.
+-- Course-varying attributes (age_band, num_of_prev_attempts, studied_credits) live in fact_student_course.
+CREATE TABLE IF NOT EXISTS dim_student (
+    id_student INTEGER NOT NULL,
+    gender VARCHAR(8),
+    region VARCHAR(64),
+    highest_education VARCHAR(64),
+    imd_band VARCHAR(32),
+    disability VARCHAR(8),
+    PRIMARY KEY (id_student)
+);
+
+CREATE TABLE IF NOT EXISTS dim_activity_type (
+    activity_type_id INTEGER NOT NULL,
+    activity_type VARCHAR(64) NOT NULL UNIQUE,
+    PRIMARY KEY (activity_type_id)
+);
+
+CREATE TABLE IF NOT EXISTS fact_student_course (
+    code_module VARCHAR(16) NOT NULL,
+    code_presentation VARCHAR(16) NOT NULL,
+    id_student INTEGER NOT NULL,
+    age_band VARCHAR(32),
+    num_of_prev_attempts INTEGER,
+    studied_credits INTEGER,
+    date_registration INTEGER,
+    date_unregistration INTEGER,
+    final_result VARCHAR(32) NOT NULL,
+    active_days INTEGER NOT NULL,
+    total_clicks INTEGER NOT NULL,
+    distinct_sites_used INTEGER NOT NULL,
+    distinct_activity_types_used INTEGER NOT NULL,
+    first_activity_day INTEGER,
+    last_activity_day INTEGER,
+    max_inactivity_gap INTEGER,
+    clicks_oucontent INTEGER NOT NULL,
+    clicks_forumng INTEGER NOT NULL,
+    clicks_quiz INTEGER NOT NULL,
+    clicks_homepage INTEGER NOT NULL,
+    clicks_subpage INTEGER NOT NULL,
+    clicks_resource INTEGER NOT NULL,
+    clicks_ouwiki INTEGER NOT NULL,
+    clicks_url INTEGER NOT NULL,
+    clicks_other INTEGER NOT NULL,
+    first_assessment_submitted BOOLEAN NOT NULL,
+    first_assessment_score DOUBLE PRECISION,
+    first_assessment_late BOOLEAN,
+    first_assessment_days_late INTEGER,
+    submitted_assessments_count INTEGER NOT NULL,
+    has_submitted_assessment BOOLEAN NOT NULL,
+    late_submissions_count INTEGER NOT NULL,
+    has_late_submission BOOLEAN NOT NULL,
+    banked_assessments_count INTEGER NOT NULL,
+    PRIMARY KEY (code_module, code_presentation, id_student),
+    FOREIGN KEY (code_module, code_presentation)
+        REFERENCES dim_course (code_module, code_presentation),
+    FOREIGN KEY (id_student)
+        REFERENCES dim_student (id_student)
+);
+
+-- Grain: one row per (code_module, code_presentation, id_student, date, activity_type_id).
+-- final_result is intentionally omitted and joined from fact_student_course.
+CREATE TABLE IF NOT EXISTS fact_daily_activity (
+    code_module VARCHAR(16) NOT NULL,
+    code_presentation VARCHAR(16) NOT NULL,
+    id_student INTEGER NOT NULL,
+    date INTEGER NOT NULL,
+    activity_type_id INTEGER NOT NULL,
+    total_clicks INTEGER NOT NULL,
+    resource_count INTEGER NOT NULL,
+    PRIMARY KEY (code_module, code_presentation, id_student, date, activity_type_id),
+    FOREIGN KEY (code_module, code_presentation, id_student)
+        REFERENCES fact_student_course (code_module, code_presentation, id_student),
+    FOREIGN KEY (activity_type_id)
+        REFERENCES dim_activity_type (activity_type_id)
+);
+
+CREATE TABLE IF NOT EXISTS data_quality_report (
+    table_name VARCHAR(64) NOT NULL,
+    check_name VARCHAR(128) NOT NULL,
+    category VARCHAR(64) NOT NULL,
+    affected_rows BIGINT NOT NULL,
+    total_rows BIGINT NOT NULL,
+    affected_pct DOUBLE PRECISION NOT NULL,
+    action_taken TEXT NOT NULL,
+    details TEXT,
+    PRIMARY KEY (table_name, check_name)
+);
+
+CREATE INDEX IF NOT EXISTS idx_fsc_final_result
+    ON fact_student_course (final_result);
+CREATE INDEX IF NOT EXISTS idx_fsc_student
+    ON fact_student_course (id_student);
+CREATE INDEX IF NOT EXISTS idx_fda_activity_type
+    ON fact_daily_activity (activity_type_id);
+CREATE INDEX IF NOT EXISTS idx_fda_date
+    ON fact_daily_activity (date);
