@@ -235,6 +235,17 @@ def build_student_assessment_features(
         )
     )
 
+    first_banked = (
+        sa_enriched.filter(F.col("is_banked") == 1)
+        .join(
+            first_course_assessments,
+            on=["code_module", "code_presentation"],
+            how="inner",
+        )
+        .filter(F.col("id_assessment") == F.col("first_assessment_id"))
+        .select(*STUDENT_COURSE_KEYS, F.lit(True).alias("first_assessment_banked"))
+    )
+
     overall_non_banked = non_banked.groupBy(*STUDENT_COURSE_KEYS).agg(
         F.count("*").cast("int").alias("submitted_assessments_count"),
         F.sum(
@@ -249,9 +260,11 @@ def build_student_assessment_features(
         .alias("late_submissions_count"),
     )
 
-    return overall_non_banked.join(
-        first_submissions, on=STUDENT_COURSE_KEYS, how="full_outer"
-    ).join(banked_counts, on=STUDENT_COURSE_KEYS, how="full_outer")
+    return (
+        overall_non_banked.join(first_submissions, on=STUDENT_COURSE_KEYS, how="full_outer")
+        .join(first_banked, on=STUDENT_COURSE_KEYS, how="full_outer")
+        .join(banked_counts, on=STUDENT_COURSE_KEYS, how="full_outer")
+    )
 
 
 def build_fact_student_course(
@@ -313,6 +326,10 @@ def build_fact_student_course(
             "first_assessment_submitted",
             F.coalesce(F.col("first_assessment_submitted"), F.lit(False)),
         )
+        .withColumn(
+            "first_assessment_banked",
+            F.coalesce(F.col("first_assessment_banked"), F.lit(False)),
+        )
         .withColumn("has_submitted_assessment", F.col("submitted_assessments_count") > F.lit(0))
         .withColumn("has_late_submission", F.col("late_submissions_count") > F.lit(0))
         .select(
@@ -335,6 +352,7 @@ def build_fact_student_course(
             *(f"clicks_{name}" for name in MAJOR_ACTIVITY_TYPES),
             "clicks_other",
             "first_assessment_submitted",
+            "first_assessment_banked",
             "first_assessment_score",
             "first_assessment_late",
             "first_assessment_days_late",

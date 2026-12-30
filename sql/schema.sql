@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS fact_student_course (
     clicks_url INTEGER NOT NULL,
     clicks_other INTEGER NOT NULL,
     first_assessment_submitted BOOLEAN NOT NULL,
+    first_assessment_banked BOOLEAN NOT NULL,
     first_assessment_score DOUBLE PRECISION,
     first_assessment_late BOOLEAN,
     first_assessment_days_late INTEGER,
@@ -99,6 +100,27 @@ CREATE TABLE IF NOT EXISTS data_quality_report (
     PRIMARY KEY (table_name, check_name)
 );
 
+-- Phase 2 behavioral profiles (first 60 days, enrolled cohort).
+-- Zero-activity students (active_days_60 = 0) are stored separately with cluster_id = -1.
+CREATE TABLE IF NOT EXISTS student_profiles (
+    code_module VARCHAR(16) NOT NULL,
+    code_presentation VARCHAR(16) NOT NULL,
+    id_student INTEGER NOT NULL,
+    cluster_id INTEGER NOT NULL,
+    profile_label VARCHAR(64) NOT NULL,
+    is_active_60 BOOLEAN NOT NULL,
+    active_days_60 INTEGER NOT NULL,
+    total_clicks_60 INTEGER NOT NULL,
+    clicks_per_active_day_60 DOUBLE PRECISION NOT NULL,
+    distinct_activity_types_60 INTEGER NOT NULL,
+    share_oucontent_60 DOUBLE PRECISION NOT NULL,
+    share_forumng_60 DOUBLE PRECISION NOT NULL,
+    share_quiz_60 DOUBLE PRECISION NOT NULL,
+    PRIMARY KEY (code_module, code_presentation, id_student),
+    FOREIGN KEY (code_module, code_presentation, id_student)
+        REFERENCES fact_student_course (code_module, code_presentation, id_student)
+);
+
 CREATE INDEX IF NOT EXISTS idx_fsc_final_result
     ON fact_student_course (final_result);
 CREATE INDEX IF NOT EXISTS idx_fsc_student
@@ -107,3 +129,5 @@ CREATE INDEX IF NOT EXISTS idx_fda_activity_type
     ON fact_daily_activity (activity_type_id);
 CREATE INDEX IF NOT EXISTS idx_fda_date
     ON fact_daily_activity (date);
+CREATE INDEX IF NOT EXISTS idx_sp_cluster
+    ON student_profiles (cluster_id);
