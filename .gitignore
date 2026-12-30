@@ -49,6 +49,7 @@ spark-warehouse/
 data/raw/
 data/processed/
 *.parquet
+*.pbix
 
 # Notebooks & OS / IDE files
 .ipynb_checkpoints/
