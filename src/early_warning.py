@@ -65,11 +65,11 @@ IMPUTED_FEATURES: tuple[str, ...] = ("mean_score_28", "date_registration")
 SCORE_FEATURE: str = "mean_score_28"
 
 METHOD_LABELS: dict[str, str] = {
-    "dummy": "Basit tahmin (herkes riskli)",
-    "single_rule": "Tek kural (aktif gun <= T)",
-    "logistic_regression": "Lojistik regresyon",
-    "gbt": "GBT (gradient boosted trees)",
-    "selected_no_score": "Secilen model, odev puani olmadan",
+    "dummy": "Baseline (All At-Risk)",
+    "single_rule": "Single Rule (Active Days)",
+    "logistic_regression": "Logistic Regression",
+    "gbt": "GBTClassifier",
+    "selected_no_score": "Selected Model (No Score)",
 }
 
 
@@ -315,15 +315,22 @@ def roc_auc(y: np.ndarray, score: np.ndarray) -> float:
 
 
 def average_precision(y: np.ndarray, score: np.ndarray) -> float:
-    """PR-AUC as average precision (step-wise, ties broken by stable order)."""
+    """PR-AUC as tie-safe average precision (evaluates at distinct score thresholds)."""
     y = np.asarray(y).astype(int)
-    if y.sum() == 0:
+    n_pos = int(y.sum())
+    if n_pos == 0:
         return float("nan")
-    order = np.argsort(-np.asarray(score), kind="mergesort")
+    score = np.asarray(score, dtype=float)
+    order = np.argsort(-score, kind="mergesort")
+    s_sorted = score[order]
     y_sorted = y[order]
-    tp_cum = np.cumsum(y_sorted)
-    precision_at_k = tp_cum / np.arange(1, len(y) + 1)
-    return float((precision_at_k * y_sorted).sum() / y.sum())
+    last_of_group = np.r_[s_sorted[1:] != s_sorted[:-1], True]
+    cum_tp = np.cumsum(y_sorted)[last_of_group]
+    cum_n = np.arange(1, len(y) + 1)[last_of_group]
+    prev_tp = np.r_[0, cum_tp[:-1]]
+    delta_recall = (cum_tp - prev_tp) / n_pos
+    precision = cum_tp / cum_n
+    return float(np.sum(delta_recall * precision))
 
 
 def best_f1_threshold(y: np.ndarray, score: np.ndarray) -> tuple[float, float]:
@@ -357,14 +364,40 @@ def top_share_mask(
     return mask
 
 
+def top_share_expected_hits(
+    y: np.ndarray, score: np.ndarray, share: float = TOP_CAPACITY_SHARE
+) -> tuple[int, float]:
+    """Return (k, expected_positives) for the top `share` highest scores, unbiased across ties.
+
+    Rows strictly above the boundary score are included in full; rows tied at the boundary
+    contribute their exact group positive rate so tie-breaking order never biases metrics.
+    """
+    y = np.asarray(y).astype(int)
+    score = np.asarray(score, dtype=float)
+    n = len(y)
+    if n == 0:
+        return 0, 0.0
+    k = math.ceil(share * n)
+    order = np.argsort(-score, kind="mergesort")
+    s_sorted = score[order]
+    y_sorted = y[order]
+    cut_score = s_sorted[k - 1]
+    above = s_sorted > cut_score
+    at_cut = s_sorted == cut_score
+    n_above = int(above.sum())
+    rem = k - n_above
+    n_tie = int(at_cut.sum())
+    hits = float(y_sorted[above].sum()) + rem * (float(y_sorted[at_cut].sum()) / n_tie)
+    return k, hits
+
+
 def evaluate_predictions(
     y: np.ndarray,
     score: np.ndarray,
     threshold: float | None,
-    tiebreak: np.ndarray | None = None,
     top_share: float = TOP_CAPACITY_SHARE,
 ) -> dict[str, Any]:
-    """Threshold metrics plus top-capacity precision/recall and plain-language counts."""
+    """Threshold metrics plus tie-unbiased top-capacity precision/recall."""
     y = np.asarray(y).astype(int)
     score = np.asarray(score, dtype=float)
     pred = np.ones_like(y) if threshold is None else (score >= threshold).astype(int)
@@ -375,8 +408,7 @@ def evaluate_predictions(
     precision = tp / (tp + fp) if tp + fp else float("nan")
     recall = tp / (tp + fn) if tp + fn else float("nan")
     f1 = 2 * tp / (2 * tp + fp + fn) if (2 * tp + fp + fn) else float("nan")
-    top = top_share_mask(score, top_share, tiebreak)
-    top_tp = int(y[top].sum())
+    top_k, top_hits = top_share_expected_hits(y, score, top_share)
     n_pos = int(y.sum())
     return {
         "n": int(len(y)),
@@ -393,10 +425,10 @@ def evaluate_predictions(
         "f1": f1,
         "roc_auc": roc_auc(y, score),
         "pr_auc": average_precision(y, score),
-        "top20_n": int(top.sum()),
-        "top20_true_at_risk": top_tp,
-        "top20_precision": top_tp / int(top.sum()) if top.sum() else float("nan"),
-        "top20_recall": top_tp / n_pos if n_pos else float("nan"),
+        "top20_n": top_k,
+        "top20_true_at_risk": int(round(top_hits)),
+        "top20_precision": top_hits / top_k if top_k else float("nan"),
+        "top20_recall": top_hits / n_pos if n_pos else float("nan"),
     }
 
 
@@ -491,11 +523,11 @@ def cross_validate(
 def _slices(test_pd: pd.DataFrame, seen_modules: set[str]) -> dict[str, np.ndarray]:
     seen = test_pd["code_module"].isin(seen_modules).to_numpy()
     return {
-        "2014 Toplam": np.ones(len(test_pd), dtype=bool),
+        "2014 Total": np.ones(len(test_pd), dtype=bool),
         "2014B": (test_pd["code_presentation"] == "2014B").to_numpy(),
         "2014J": (test_pd["code_presentation"] == "2014J").to_numpy(),
-        "2013'te gorulen 6 ders": seen,
-        "Yeni ders (CCC)": ~seen,
+        "Seen 6 Modules": seen,
+        "Unseen Module (CCC)": ~seen,
     }
 
 
@@ -549,7 +581,6 @@ def run_early_warning(dataset_df: DataFrame) -> dict[str, Any]:
     train_students = set(train_pd["id_student"].unique())
     test_pd["is_unseen_module_2014"] = ~test_pd["code_module"].isin(seen_modules)
     test_pd["is_returning_student"] = test_pd["id_student"].isin(train_students)
-    tiebreak = test_pd["id_student"].to_numpy()
     y_test = test_pd["label"].to_numpy()
 
     method_scores: dict[str, tuple[np.ndarray, float | None]] = {
@@ -560,19 +591,23 @@ def run_early_warning(dataset_df: DataFrame) -> dict[str, Any]:
         aligned = test_pd[KEYS].merge(test_scores[name], on=KEYS, how="left")
         method_scores[name] = (aligned["prob"].to_numpy(), thresholds[name][0])
 
+    method_labels = {
+        **METHOD_LABELS,
+        "single_rule": f"Single Rule (Active Days <= {int(-rule_t)})",
+    }
     slices = _slices(test_pd, seen_modules)
     slices_extra = {
-        "Onceki yil da olan ogrenci": test_pd["is_returning_student"].to_numpy(),
-        "Yeni ogrenci": ~test_pd["is_returning_student"].to_numpy(),
+        "Returning Students": test_pd["is_returning_student"].to_numpy(),
+        "New Students": ~test_pd["is_returning_student"].to_numpy(),
     }
     metric_rows = []
     for method, (score, thr) in method_scores.items():
         for slice_name, mask in {**slices, **slices_extra}.items():
-            m = evaluate_predictions(y_test[mask], score[mask], thr, tiebreak[mask])
+            m = evaluate_predictions(y_test[mask], score[mask], thr)
             metric_rows.append(
                 {
                     "method": method,
-                    "method_label": METHOD_LABELS[method],
+                    "method_label": method_labels[method],
                     "is_selected_model": method == selected,
                     "slice": slice_name,
                     "is_main_slice": slice_name in slices,

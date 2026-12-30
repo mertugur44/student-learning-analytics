@@ -398,7 +398,7 @@ def plot_q5_early_warning(
         "gbt": "GBT",
         "selected_no_score": "Selected model\nwithout score",
     }
-    total = metrics[metrics["slice"] == "2014 Toplam"].set_index("method").loc[order]
+    total = metrics[metrics["slice"] == "2014 Total"].set_index("method").loc[order]
     colors = ["#2ca02c" if m == selected_model else "#9d9d9d" for m in order]
     base_rate = float(total["base_rate"].iloc[0])
 

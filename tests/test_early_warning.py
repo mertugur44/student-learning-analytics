@@ -248,6 +248,20 @@ def test_metric_helpers_match_hand_calculation() -> None:
     everyone = evaluate_predictions(y, np.zeros(6), threshold=None)
     assert everyone["recall"] == pytest.approx(1.0)
     assert everyone["precision"] == pytest.approx(0.5)
+    # Constant score must equal base rate for both PR-AUC and top-20% precision (tie-unbiased).
+    assert everyone["pr_auc"] == pytest.approx(0.5)
+    assert everyone["top20_precision"] == pytest.approx(0.5)
+    assert everyone["top20_recall"] == pytest.approx(2 / 6)
+
+    # Boundary ties: 1 row strictly above (y=1), 4 rows tied at 0.5 (1 positive of 4 -> 0.25).
+    # Top 40% of 5 = 2 rows -> 1 + 1 * 0.25 = 1.25 expected positives -> precision 0.625.
+    m_tie = evaluate_predictions(
+        np.array([1, 1, 0, 0, 0]),
+        np.array([0.9, 0.5, 0.5, 0.5, 0.5]),
+        threshold=0.7,
+        top_share=0.4,
+    )
+    assert m_tie["top20_precision"] == pytest.approx(1.25 / 2)
 
 
 def test_model_selection_rule_requires_001_auc_gain() -> None:

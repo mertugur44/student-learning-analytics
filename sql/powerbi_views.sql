@@ -150,12 +150,27 @@ SELECT
 FROM early_warning_predictions;
 
 -- Page 4 (Early warning): 5 methods x 5 test slices (25 rows), precomputed on 2014 once.
-CREATE OR REPLACE VIEW v_pbi_early_warning_metrics AS
+DROP VIEW IF EXISTS v_pbi_early_warning_metrics;
+CREATE VIEW v_pbi_early_warning_metrics AS
 SELECT
     method,
     method_label,
+    CASE method
+        WHEN 'dummy' THEN 1
+        WHEN 'single_rule' THEN 2
+        WHEN 'logistic_regression' THEN 3
+        WHEN 'gbt' THEN 4
+        ELSE 5
+    END AS method_order,
     is_selected_model,
     slice,
+    CASE slice
+        WHEN '2014 Total' THEN 1
+        WHEN '2014B' THEN 2
+        WHEN '2014J' THEN 3
+        WHEN 'Seen 6 Modules' THEN 4
+        ELSE 5
+    END AS slice_order,
     n,
     n_at_risk,
     base_rate,
