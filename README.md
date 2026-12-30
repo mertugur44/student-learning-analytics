@@ -1,18 +1,20 @@
 # Student Learning Analytics
 
-This project processes the Open University Learning Analytics Dataset (OULAD) with PySpark, Parquet, and PostgreSQL to answer five behavioral and early-warning questions across 32,593 student-course registrations (28,785 unique students) and 10,655,280 daily VLE interaction records. It combines SQL analysis, statistical hypothesis testing, Spark ML clustering and classification, and a 4-page Power BI Desktop report backed by PostgreSQL views.
+This project processes the Open University Learning Analytics Dataset (OULAD) with PySpark, Parquet, and PostgreSQL to answer five behavioral and early-warning questions across 32,593 student-course registrations (28,785 unique students) and 10,655,280 online activity records. It combines SQL analysis, statistical hypothesis testing, Spark ML clustering and classification, and a 4-page Power BI Desktop report backed by PostgreSQL views.
 
 ![Power BI Report — Overview](docs/figures/powerbi_overview.png)
 
 ## Key Questions and Findings
 
-| # | Question | Verified Finding | Details |
-|---|---|---|---|
-| **1** | **Consistency vs. volume:** Do frequent low-click logins outperform infrequent high-click bursts? | **Small difference (+4.4 pp).** In the 60-day enrolled cohort (`n = 26,268`), High Frequency / Low Volume passed at **64.5%** vs. **60.1%** for Low Frequency / High Volume (22-presentation CMH OR = **1.21**, $p = 0.005$, Cramér's $V = 0.045$). The larger gap is between high-both (**75.6%**) and low-both (**39.6%**). | [docs/analysis-findings.md](docs/analysis-findings.md#question-1-consistency-vs-volume) |
-| **2** | **Resource usage:** Which VLE resources separate passing from non-passing students? | Passing students record more raw clicks across all 9 resource groups ($r_{rb} = +0.152$ to $+0.370$). By **relative click share**, they spend modestly more on wikis (`ouwiki`, $+0.157$), forums (`forumng`, $+0.148$), quizzes ($+0.088$), and course content ($+0.071$), while non-passing students have slightly higher shares on navigation and static pages (`subpage` $-0.131$, `homepage` $-0.087$, `resource` $-0.086$). | [docs/analysis-findings.md](docs/analysis-findings.md#question-2-resource-usage) |
-| **3** | **First assessment behavior:** How strongly do first score and timeliness relate to passing? | **Moderate association.** Passing students score a median **10 points higher** (80 vs. 70, $r_{rb} = +0.332$, Spearman $\rho = +0.314$). Across the 19 mixed TMA presentations, on-time submitters pass at **68.0%** vs. **38.9%** for late submitters (CMH OR = **3.51**), while banked transfers pass at **32.1%** and non-submitters at **5.5%** (across all 22 presentations: **32.7%** banked, **6.3%** non-submitters). | [docs/analysis-findings.md](docs/analysis-findings.md#question-3-first-assessment-behavior) |
-| **4** | **Student profiles:** What behavioral groups emerge from K-Means clustering? | Within-course standardized K-Means (`k = 4`, Silhouette = **0.347**, moderate-to-weak separation) identifies **Active Forum Learners** (**73.6%** pass), **Content-Focused** (**58.3%**), **Quiz-Focused** (**57.4%**), and **Low-Engagement** (**44.9%**), plus a separate **No Early Activity** group (`n = 544`, **8.8%** pass; active-cluster Cramér's $V = 0.225$). | [docs/analysis-findings.md](docs/analysis-findings.md#question-4-student-behavioral-profiles-k-means) |
-| **5** | **Early warning (day 28):** Can at-risk students be flagged after four weeks? | **Modest ranking gain.** Trained on 2013 (`n = 11,799`) and tested once on 2014 (`n = 15,630`, base risk **43.6%**), Logistic Regression reaches **ROC-AUC = 0.730** (vs. **0.664** for a single active-days rule and **0.500** baseline). In the highest-risk **20%** (`n = 3,126`), **73.0%** are truly at risk (vs. **63.7%** single rule, **43.6%** baseline). At the F1 threshold (`p >= 0.355`), it catches **77.5%** of at-risk students with **57.3%** precision (**2014B**: 0.765 AUC; **2014J**: 0.708; unseen module **`CCC`**: 0.804). | [docs/early-warning-findings.md](docs/early-warning-findings.md) |
+| # | Question | Answer |
+|---|---|---|
+| 1 | Is studying often better than studying a lot at once? | Slightly. Students who logged in often with few clicks passed at **64.5%**, versus **60.1%** for those who logged in rarely with many clicks. Doing both worked best (**75.6%**), doing neither worst (**39.6%**). |
+| 2 | Which course resources do passing students use more? | They clicked more on every resource type. The clearest difference in how they split their time was a larger share on wikis and forums. |
+| 3 | Does the first assessment say anything about the final result? | Yes. On-time submitters passed at **68.0%**, late submitters at **38.9%** and non-submitters at **5.5%** (19 course presentations). |
+| 4 | What types of students are there? | K-Means found four active profiles, from **Active Forum Learners** (**73.6%** pass) to **Low-Engagement** (**44.9%**). Students with no early activity form a separate group (**8.8%**). |
+| 5 | Can at-risk students be found after four weeks? | Partly. Among the 20% ranked most at risk, **73 of 100** were truly at risk, versus 64 with a simple activity rule and 44 on average. ROC-AUC is **0.730** on 2014 data. |
+
+Statistical tests, effect sizes and sensitivity checks: [analysis findings](docs/analysis-findings.md) and [early-warning findings](docs/early-warning-findings.md).
 
 ## Power BI Report
 
@@ -49,11 +51,11 @@ UCI OULAD ZIP (7 CSVs, ~443 MB, 10,900,970 raw rows)
         ├── Facts: fact_student_course (32,593), fact_daily_activity (5,404,406)
         └── Audit: data_quality_report (40)
         │
-        ├──► Phase 2 (sql/*.sql, src/analysis.py, src/clustering.py, src/run_phase2.py)
+        ├──► Analysis (sql/*.sql, src/analysis.py, src/clustering.py, src/run_phase2.py)
         │      - Q1–Q3 SQL + SciPy tests (60-day cohort, n = 26,268)
         │      - Q4 Spark ML K-Means -> student_profiles (26,268)
         │
-        └──► Phase 3 (src/early_warning.py, src/powerbi_prep.py, src/run_phase3.py)
+        └──► Early warning (src/early_warning.py, src/powerbi_prep.py, src/run_phase3.py)
                - Q5 day-28 Spark ML (2013 -> 2014) -> early_warning_predictions (15,630),
                  early_warning_metrics (35)
                - 6 Power BI views (sql/powerbi_views.sql) & CSV exports -> Power BI Desktop
