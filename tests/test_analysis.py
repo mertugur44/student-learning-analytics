@@ -160,6 +160,7 @@ def test_q1_q2_q3_end_to_end_on_synthetic_data() -> None:
                 ["Pass"] * 12 + ["Fail"] * 8 + ["Distinction"] * 10 + ["Withdrawn"] * 10
             ),
             "first_assessment_submitted": [True] * 34 + [False] * 6,
+            "first_assessment_banked": [False] * 34 + [True] * 2 + [False] * 4,
             "first_assessment_score": (
                 [85.0] * 12 + [45.0] * 8 + [90.0] * 10 + [40.0] * 4 + [np.nan] * 6
             ),
@@ -201,3 +202,47 @@ def test_q1_q2_q3_end_to_end_on_synthetic_data() -> None:
     assert q3["excluding_due_after_60"]["n_total"] == 20
     assert q3["single_student"]["n_total"] == 35
     assert q3["all"]["score_mw"]["rank_biserial"] > 0.5
+    assert q3["all"]["n_banked"] == 2
+    assert q3["all"]["n_not_submitted"] == 4
+
+
+def test_q3_separates_banked_first_assessment_from_non_submitters() -> None:
+    """Banked first assessments must be counted separately and excluded from Not Submitted."""
+    df = pd.DataFrame(
+        [
+            # 4 submitted (2 Pass, 2 Fail; 2 on-time Pass, 2 late Fail)
+            ("AAA", "2013J", 1, "Pass", 1, True, False, 85.0, False),
+            ("AAA", "2013J", 2, "Pass", 1, True, False, 80.0, False),
+            ("AAA", "2013J", 3, "Fail", 0, True, False, 45.0, True),
+            ("AAA", "2013J", 4, "Fail", 0, True, False, 40.0, True),
+            # 2 banked first assessment (1 Pass, 1 Fail -> 50.0% pass rate)
+            ("AAA", "2013J", 5, "Pass", 1, False, True, np.nan, None),
+            ("AAA", "2013J", 6, "Fail", 0, False, True, np.nan, None),
+            # 4 true non-submitters (0 Pass, 4 Fail -> 0.0% pass rate)
+            ("AAA", "2013J", 7, "Fail", 0, False, False, np.nan, None),
+            ("AAA", "2013J", 8, "Fail", 0, False, False, np.nan, None),
+            ("AAA", "2013J", 9, "Withdrawn", 0, False, False, np.nan, None),
+            ("AAA", "2013J", 10, "Fail", 0, False, False, np.nan, None),
+        ],
+        columns=[
+            "code_module",
+            "code_presentation",
+            "id_student",
+            "final_result",
+            "is_passed",
+            "first_assessment_submitted",
+            "first_assessment_banked",
+            "first_assessment_score",
+            "first_assessment_late",
+        ],
+    )
+    due_dates = pd.DataFrame(
+        [{"code_module": "AAA", "code_presentation": "2013J", "first_due_date": 19}]
+    )
+    res = compute_q3_analysis(df, first_due_dates_df=due_dates, cutoff_day=60)["all"]
+    assert res["n_submitted"] == 4
+    assert res["n_banked"] == 2
+    assert res["banked_pass_rate_pct"] == 50.0
+    assert res["n_not_submitted"] == 4
+    assert res["not_submitted_pass_rate_pct"] == 0.0
+    assert res["n_submitted"] + res["n_banked"] + res["n_not_submitted"] == 10

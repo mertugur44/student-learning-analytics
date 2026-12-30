@@ -1,6 +1,7 @@
 -- Question 3: First Assessment Behavior (Score and Late Submission) vs. Course Outcome
--- Evaluated on the 60-day enrolled cohort (is_banked = 1 already excluded in Phase 1).
--- Includes a context flag for module GGG where first assessment due_date = 61 (> 60).
+-- Evaluated on the 60-day enrolled cohort.
+-- Students whose first scheduled assessment was transferred from a prior presentation
+-- (is_banked = 1 -> first_assessment_banked = TRUE) are separated from true non-submitters.
 
 WITH cohort_60 AS (
     SELECT
@@ -10,6 +11,7 @@ WITH cohort_60 AS (
         final_result,
         CASE WHEN final_result IN ('Pass', 'Distinction') THEN 1 ELSE 0 END AS is_passed,
         first_assessment_submitted,
+        first_assessment_banked,
         first_assessment_score,
         first_assessment_late,
         first_assessment_days_late
@@ -21,16 +23,18 @@ timeliness_summary AS (
     SELECT
         'submission_timeliness' AS section,
         CASE
+            WHEN first_assessment_banked THEN 'Banked (Transferred)'
             WHEN NOT first_assessment_submitted THEN 'Not Submitted'
             WHEN first_assessment_late IS TRUE THEN 'Submitted Late'
             WHEN first_assessment_late IS FALSE THEN 'Submitted On Time'
             ELSE 'Submitted (Lateness Unknown)'
         END AS group_label,
         CASE
-            WHEN NOT first_assessment_submitted THEN 3
+            WHEN first_assessment_banked THEN 3
+            WHEN NOT first_assessment_submitted THEN 4
             WHEN first_assessment_late IS FALSE THEN 1
             WHEN first_assessment_late IS TRUE THEN 2
-            ELSE 4
+            ELSE 5
         END AS sort_order,
         COUNT(*) AS n_registrations,
         COUNT(DISTINCT id_student) AS unique_students,
@@ -45,6 +49,7 @@ score_band_summary AS (
     SELECT
         'first_assessment_score_band' AS section,
         CASE
+            WHEN first_assessment_banked THEN 'Banked (Transferred)'
             WHEN NOT first_assessment_submitted THEN 'Not Submitted'
             WHEN first_assessment_score IS NULL THEN 'Submitted (Null Score)'
             WHEN first_assessment_score < 40 THEN '0-39'
@@ -53,7 +58,8 @@ score_band_summary AS (
             ELSE '80-100'
         END AS group_label,
         CASE
-            WHEN NOT first_assessment_submitted THEN 6
+            WHEN first_assessment_banked THEN 6
+            WHEN NOT first_assessment_submitted THEN 7
             WHEN first_assessment_score IS NULL THEN 5
             WHEN first_assessment_score < 40 THEN 1
             WHEN first_assessment_score < 60 THEN 2

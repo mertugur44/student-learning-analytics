@@ -521,8 +521,11 @@ def compute_q3_analysis(
     df["outcome_ordinal"] = df["final_result"].map(ORDINAL_OUTCOME_MAP)
 
     def _run_subset(frame: pd.DataFrame) -> dict[str, Any]:
-        submitted = frame[frame["first_assessment_submitted"].astype(bool)]
-        not_submitted = frame[~frame["first_assessment_submitted"].astype(bool)]
+        is_banked = frame["first_assessment_banked"].astype(bool)
+        is_submitted = frame["first_assessment_submitted"].astype(bool) & ~is_banked
+        submitted = frame[is_submitted]
+        banked = frame[is_banked]
+        not_submitted = frame[~is_submitted & ~is_banked]
 
         # Q3a: Score (non-null score among submitted)
         scored = submitted[submitted["first_assessment_score"].notna()]
@@ -551,6 +554,43 @@ def compute_q3_analysis(
             neg_group="Late",
         )
 
+        # Diagnose crude OR vs. CMH OR gap (courses with 100% recorded late submissions).
+        per_course = (
+            timed.groupby(["code_module", "code_presentation"], as_index=False)
+            .agg(
+                n_sub=("is_passed", "size"),
+                n_late=("first_assessment_late", lambda s: int(s.astype(bool).sum())),
+                pass_rate_pct=("is_passed", lambda s: round(100.0 * float(s.mean()), 2)),
+            )
+        )
+        per_course["late_pct"] = (100.0 * per_course["n_late"] / per_course["n_sub"]).round(2)
+        all_late_keys = per_course[per_course["n_late"] == per_course["n_sub"]][
+            ["code_module", "code_presentation"]
+        ]
+        all_late_set = set(map(tuple, all_late_keys.to_numpy()))
+        is_all_late_course = timed.apply(
+            lambda r: (r["code_module"], r["code_presentation"]) in all_late_set, axis=1
+        )
+        all_late_rows = timed[is_all_late_course]
+        mixed_late_rows = timed[~is_all_late_course & timed["first_assessment_late"].astype(bool)]
+        late_confounding = {
+            "all_late_courses": [
+                f"{m} {p}" for m, p in sorted(all_late_set)
+            ],
+            "all_late_course_rows": int(len(all_late_rows)),
+            "all_late_course_pass_rate_pct": round(
+                100.0 * float(all_late_rows["is_passed"].mean()), 2
+            )
+            if len(all_late_rows)
+            else float("nan"),
+            "mixed_course_late_rows": int(len(mixed_late_rows)),
+            "mixed_course_late_pass_rate_pct": round(
+                100.0 * float(mixed_late_rows["is_passed"].mean()), 2
+            )
+            if len(mixed_late_rows)
+            else float("nan"),
+        }
+
         # Score band breakdown for visualization
         bands = pd.cut(
             scored["first_assessment_score"],
@@ -574,6 +614,10 @@ def compute_q3_analysis(
         return {
             "n_total": len(frame),
             "n_submitted": len(submitted),
+            "n_banked": len(banked),
+            "banked_pass_rate_pct": round(100.0 * float(banked["is_passed"].mean()), 2)
+            if len(banked)
+            else float("nan"),
             "n_not_submitted": len(not_submitted),
             "not_submitted_pass_rate_pct": round(
                 100.0 * float(not_submitted["is_passed"].mean()), 2
@@ -588,6 +632,7 @@ def compute_q3_analysis(
             "spearman_p": float(spearman_res.pvalue),
             "late_test": late_test,
             "late_cmh": late_cmh,
+            "late_confounding": late_confounding,
             "score_band_summary": band_summary,
         }
 
@@ -627,6 +672,7 @@ def fetch_cohort_frames_from_postgres(
             f.final_result,
             CASE WHEN f.final_result IN ('Pass', 'Distinction') THEN 1 ELSE 0 END AS is_passed,
             f.first_assessment_submitted,
+            f.first_assessment_banked,
             f.first_assessment_score,
             f.first_assessment_late,
             f.first_assessment_days_late,
@@ -928,7 +974,8 @@ def verify_sql_vs_spark(
         _spark_cohort_df(fsc, cutoff_day=cutoff_day)
         .withColumn(
             "group_label",
-            F.when(~F.col("first_assessment_submitted"), F.lit("Not Submitted"))
+            F.when(F.col("first_assessment_banked"), F.lit("Banked (Transferred)"))
+            .when(~F.col("first_assessment_submitted"), F.lit("Not Submitted"))
             .when(F.col("first_assessment_late") == F.lit(True), F.lit("Submitted Late"))
             .when(F.col("first_assessment_late") == F.lit(False), F.lit("Submitted On Time"))
             .otherwise(F.lit("Submitted (Lateness Unknown)")),

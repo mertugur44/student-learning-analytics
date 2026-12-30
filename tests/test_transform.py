@@ -55,6 +55,7 @@ def test_star_schema_hand_calculated_features_and_row_conservation(
     assert r101_a.clicks_forumng == 4
     assert r101_a.clicks_other == 1
     assert r101_a.first_assessment_submitted is True
+    assert r101_a.first_assessment_banked is False
     assert r101_a.first_assessment_score == 82.0
     assert r101_a.first_assessment_late is True
     assert r101_a.first_assessment_days_late == 2
@@ -84,6 +85,7 @@ def test_star_schema_hand_calculated_features_and_row_conservation(
     assert r102.total_clicks == 0
     assert r102.max_inactivity_gap is None
     assert r102.first_assessment_submitted is False
+    assert r102.first_assessment_banked is False
     assert r102.first_assessment_score is None  # Never imputed to 0!
     assert r102.first_assessment_late is None
     assert r102.submitted_assessments_count == 0
@@ -96,7 +98,8 @@ def test_star_schema_hand_calculated_features_and_row_conservation(
     assert r103.total_clicks == 8
     assert r103.max_inactivity_gap is None
     assert r103.banked_assessments_count == 1
-    assert r103.first_assessment_submitted is False  # Banked 1001 excluded!
+    assert r103.first_assessment_submitted is False  # Banked 1001 excluded from non-banked!
+    assert r103.first_assessment_banked is True  # Explicitly tracked as banked!
     assert r103.first_assessment_score is None
     assert r103.first_assessment_late is None
     assert r103.submitted_assessments_count == 1  # Only non-banked TMA 1002

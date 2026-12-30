@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS fact_student_course (
     clicks_url INTEGER NOT NULL,
     clicks_other INTEGER NOT NULL,
     first_assessment_submitted BOOLEAN NOT NULL,
+    first_assessment_banked BOOLEAN NOT NULL,
     first_assessment_score DOUBLE PRECISION,
     first_assessment_late BOOLEAN,
     first_assessment_days_late INTEGER,
