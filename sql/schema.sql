@@ -121,6 +121,56 @@ CREATE TABLE IF NOT EXISTS student_profiles (
         REFERENCES fact_student_course (code_module, code_presentation, id_student)
 );
 
+-- Phase 3 early-warning outputs (day-28 model trained on 2013, scored once on 2014).
+CREATE TABLE IF NOT EXISTS early_warning_predictions (
+    code_module VARCHAR(16) NOT NULL,
+    code_presentation VARCHAR(16) NOT NULL,
+    id_student INTEGER NOT NULL,
+    final_result VARCHAR(32) NOT NULL,
+    is_at_risk INTEGER NOT NULL,
+    risk_probability DOUBLE PRECISION NOT NULL,
+    predicted_at_risk INTEGER NOT NULL,
+    risk_level VARCHAR(16) NOT NULL,
+    outcome_class VARCHAR(4) NOT NULL,
+    in_top20_of_presentation BOOLEAN NOT NULL,
+    is_unseen_module_2014 BOOLEAN NOT NULL,
+    is_returning_student BOOLEAN NOT NULL,
+    active_days_28 INTEGER NOT NULL,
+    submitted_assessments_28 INTEGER NOT NULL,
+    missed_due_assessment_28 INTEGER NOT NULL,
+    mean_score_28 DOUBLE PRECISION,
+    PRIMARY KEY (code_module, code_presentation, id_student),
+    FOREIGN KEY (code_module, code_presentation, id_student)
+        REFERENCES fact_student_course (code_module, code_presentation, id_student)
+);
+
+CREATE TABLE IF NOT EXISTS early_warning_metrics (
+    method VARCHAR(32) NOT NULL,
+    method_label VARCHAR(64) NOT NULL,
+    is_selected_model BOOLEAN NOT NULL,
+    slice VARCHAR(64) NOT NULL,
+    is_main_slice BOOLEAN NOT NULL,
+    n INTEGER NOT NULL,
+    n_at_risk INTEGER NOT NULL,
+    base_rate DOUBLE PRECISION NOT NULL,
+    threshold DOUBLE PRECISION,
+    tp INTEGER NOT NULL,
+    fp INTEGER NOT NULL,
+    fn INTEGER NOT NULL,
+    tn INTEGER NOT NULL,
+    alert_rate DOUBLE PRECISION NOT NULL,
+    precision_score DOUBLE PRECISION,
+    recall_score DOUBLE PRECISION,
+    f1_score DOUBLE PRECISION,
+    roc_auc DOUBLE PRECISION,
+    pr_auc DOUBLE PRECISION,
+    top20_n INTEGER NOT NULL,
+    top20_true_at_risk INTEGER NOT NULL,
+    top20_precision DOUBLE PRECISION,
+    top20_recall DOUBLE PRECISION,
+    PRIMARY KEY (method, slice)
+);
+
 CREATE INDEX IF NOT EXISTS idx_fsc_final_result
     ON fact_student_course (final_result);
 CREATE INDEX IF NOT EXISTS idx_fsc_student

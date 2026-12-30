@@ -381,3 +381,57 @@ def plot_q4_student_profiles(
     fig.savefig(output_path, bbox_inches="tight")
     plt.close(fig)
     return output_path
+
+
+def plot_q5_early_warning(
+    metrics: pd.DataFrame,
+    selected_model: str,
+    output_path: Path,
+) -> Path:
+    """Compare methods on the 2014 test set: ROC-AUC and precision in the top-20% risk group."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    order = ["dummy", "single_rule", "logistic_regression", "gbt", "selected_no_score"]
+    names = {
+        "dummy": "Baseline\n(no model)",
+        "single_rule": "Single rule\n(active days)",
+        "logistic_regression": "Logistic\nregression",
+        "gbt": "GBT",
+        "selected_no_score": "Selected model\nwithout score",
+    }
+    total = metrics[metrics["slice"] == "2014 Toplam"].set_index("method").loc[order]
+    colors = ["#2ca02c" if m == selected_model else "#9d9d9d" for m in order]
+    base_rate = float(total["base_rate"].iloc[0])
+
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.8), dpi=160)
+    x = np.arange(len(order))
+    panels = (
+        ("roc_auc", "ROC-AUC (2014 test)", 0.5, "Random ranking = 0.50"),
+        ("top20_precision", "Share truly at risk in top-20% group", base_rate, None),
+    )
+    for ax, (col, title, ref, ref_label) in zip(axes, panels, strict=True):
+        vals = total[col].to_numpy(dtype=float)
+        bars = ax.bar(x, vals, color=colors, edgecolor="#222222", linewidth=0.7, width=0.6)
+        for bar, val in zip(bars, vals, strict=True):
+            label = f"{val:.3f}" if col == "roc_auc" else f"{100 * val:.1f}%"
+            ax.text(bar.get_x() + bar.get_width() / 2, val + 0.01, label, ha="center", fontsize=9)
+        ax.axhline(
+            ref,
+            color="#e45756",
+            linestyle="--",
+            linewidth=1,
+            label=ref_label or f"Test base rate = {100 * ref:.1f}%",
+        )
+        ax.set_xticks(x)
+        ax.set_xticklabels([names[m] for m in order], fontsize=8.5)
+        ax.set_ylim(0, 1.05)
+        ax.set_title(title, fontsize=11)
+        ax.legend(loc="lower right", fontsize=8.5)
+    fig.suptitle(
+        "Q5 Early warning at day 28: trained on 2013, evaluated once on 2014 "
+        "(green = pre-selected model)",
+        fontsize=11.5,
+    )
+    fig.tight_layout()
+    fig.savefig(output_path, bbox_inches="tight")
+    plt.close(fig)
+    return output_path
