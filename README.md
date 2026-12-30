@@ -37,6 +37,8 @@ UCI OULAD ZIP (7 CSVs, 443 MB)
 - **Exact duplicates in `studentVle`:** 787,170 excess exact duplicate rows (642,613 groups, 1,262,036 clicks = 3.19% of 39,605,099 total clicks) cannot be conclusively distinguished from separate same-day sessions with identical click counts; they are kept by default and logged in `data_quality_report`.
 - **Banked & missing assessments:** 1,909 rows with `is_banked = 1` (transferred from prior presentations) are excluded from `first_assessment_score` and late-submission metrics and tracked separately in `banked_assessments_count`. Non-submissions remain `NULL` (never imputed to `0`) with explicit boolean flags (`first_assessment_submitted`, `has_submitted_assessment`). Students with zero VLE interactions (3,365 registrations) receive `active_days = 0`, `total_clicks = 0`, and `max_inactivity_gap = NULL`.
 
+See the full 40-check audit table in [docs/data-quality.md](docs/data-quality.md).
+
 ## Quick Start
 
 Only Docker Desktop (with Docker Compose) is required—no local Java or Hadoop setup is needed.
