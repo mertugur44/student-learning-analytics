@@ -155,3 +155,36 @@ All preprocessing (`Imputer` medians, `StandardScaler`), model selection, F1 dec
 3. **Course schedule heterogeneity:** `EEE` (first due day 33) and `GGG` (day 61) have no assessments due by day 28, so early-assessment signals are unavailable for those courses.
 4. **False-alarm rate at the F1 threshold:** At `p >= 0.355`, 43 of 100 flagged students eventually pass (`FP = 3,930`). In practice, ranking students and prioritizing the highest-risk 20% (`73.0%` truly at risk) is far more actionable for limited advisor capacity.
 5. **Observational prediction only:** Model coefficients reflect predictive associations, not causal levers for intervention.
+
+---
+
+## 7. Post-hoc Error Analysis
+
+*Diagnostic inspection performed after the single 2014 evaluation to explain why the selected Logistic Regression model achieved higher **ROC-AUC** (`0.730` vs. `0.695`) but lower **PR-AUC** (`0.635` vs. `0.666`) than the no-score sensitivity model. No features, models, thresholds, or reported test metrics were changed.*
+
+### Finding: Top-of-Ranking Precision Collapse Driven by a `weight = 0` Scoring-Scale Shift in `BBB 2014J`
+
+PR-AUC weights precision at the very top of the risk ranking (low recall) far more heavily than ROC-AUC. Comparing top-percentile precision reveals a sharp inversion at the top 1%–10% of predicted probabilities:
+
+| Top Risk Slice (`2014 Total`, `n = 15,630`) | Full LR Precision (FP) | No-Score LR Precision (FP) | Full LR FP from `BBB 2014J` | Full LR Precision in `BBB 2014J` vs. Other 12 Courses |
+|---|---:|---:|---:|---|
+| **Top 1%** (`n = 157`) | **66.2%** (53) | **97.5%** (4) | **53 / 53 (100.0%)** | `48.5%` (`n=103`) vs. `100.0%` (`n=54`, 0 FP) |
+| **Top 5%** (`n = 782`) | **59.1%** (320) | **93.0%** (55) | **315 / 320 (98.4%)** | `39.3%` (`n=519`) vs. `98.1%` (`n=263`, 5 FP) |
+| **Top 10%** (`n = 1,563`) | **68.0%** (500) | **86.1%** (217) | **448 / 500 (89.6%)** | `39.1%` (`n=736`) vs. `93.7%` (`n=827`, 52 FP) |
+| **Top 20%** (`n = 3,126`) | **73.0%** (845) | **71.4%** (893) | — | Full LR recovers above No-Score LR |
+
+### Root Cause (`assessments.weight = 0` and `mean_score_28` vs. `missed_due_assessment_28`)
+
+1. **Only one assessment due `<= 28` has `weight = 0` across all 22 presentations:** **`BBB 2014J`, `id_assessment = 15020` (`TMA`, `due_date = 19`, `weight = 0.0`)**. All 8 assessments due `<= 28` in the 2013 training set had `weight > 0` (`2.0` to `12.5`) and standard `0–100` grading (mean `74.6`, SD `14.3`).
+2. **`missed_due_assessment_28` is NOT the cause:** In `BBB 2014J`, only **5.5%** (`98 / 1,773`) missed TMA `15020` by day 28, and their pass rate is **11.2%** (88.8% at-risk), consistent with other weighted presentations (`BBB 2013B`: 5.8%, `BBB 2013J`: 12.0%, `BBB 2014B`: 5.6%).
+3. **`mean_score_28` IS the proven cause:** Across all 1,776 raw submissions for `BBB 2014J` TMA `15020`, scores are almost exclusively **`100`** (`n = 1,022`, pass rate **66.8%**) or **`1`** (`n = 717`, pass rate **62.1%**) — plus 15 zeros (60.0% pass) and 22 other values — indicating a binary/formative coding shift rather than a `0–100` percentage grade. Within the `BBB 2014J` day-28 cohort (`n = 1,773`, overall pass rate **64.9%**), the **688** students with `mean_score_28 < 40` pass at **65.7%** (vs. 0%–16.7% in `BBB 2013B/2013J/2014B`).
+4. **Mechanism:** Logistic Regression linearly extrapolates its standardized score coefficient (`-0.548`) down to `score = 1` (~5.1 SD below the 2013 training mean), assigning `risk_probability = 0.90–0.986` to hundreds of normal passing-track `BBB 2014J` students and placing them above genuinely at-risk non-submitters. (Tree-based `GBTClassifier` is less sensitive because leaf values saturate below the lowest 2013 split, explaining its higher 2014 PR-AUC of `0.701`.)
+5. **Diagnostic confirmation (not a replacement for reported 2014 test metrics):**
+   - On `BBB 2014J` alone (`n = 1,773`): Full LR drops to ROC-AUC `0.585` / PR-AUC `0.409` vs. No-Score LR `0.665` / `0.562`.
+   - Across the other 12 test presentations (`n = 13,857`, excluding `BBB 2014J`): Full LR clearly beats No-Score LR on **both** ROC-AUC (`0.764` vs. `0.706`) and **PR-AUC (`0.744` vs. `0.682`, +0.061)**. This single presentation also accounts for much of the apparent gap between `2014B` (`0.765` AUC) and `2014J` (`0.708` AUC).
+
+### Future Work (Not Applied to Preserve 2014 Test Integrity)
+
+- Compute `mean_score_28` only over graded assessments with `weight > 0` (while keeping `missed_due_assessment_28` for all scheduled deadlines, since non-submission remains strongly predictive even at `weight = 0`).
+- Add a pre-scoring input-drift guard that flags any assessment whose score distribution deviates from the historical `0–100` scale (for example, bimodal `{1, 100}` coding) and falls back to the no-score model or skips score contribution for that assessment.
+- Cap/Winsorize standardized continuous inputs in linear models so extreme out-of-distribution values cannot dominate top-percentile rankings.
