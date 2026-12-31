@@ -267,3 +267,7 @@ docker compose down
 ## Project Status
 
 The data pipeline, analytical models, and Power BI report were developed and validated in a local environment. The report is available through screenshots and a PDF export; it is not deployed to Power BI Service.
+
+## Author
+
+Mert Uğur
