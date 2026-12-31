@@ -1,129 +1,269 @@
+
 # Student Learning Analytics
 
-This project processes the Open University Learning Analytics Dataset (OULAD) with PySpark, Parquet, and PostgreSQL to answer five behavioral and early-warning questions across 32,593 student-course registrations (28,785 unique students) and 10,655,280 online activity records. It combines SQL analysis, statistical hypothesis testing, Spark ML clustering and classification, and a 4-page Power BI Desktop report backed by PostgreSQL views.
+Student Learning Analytics is an end-to-end data analytics project that examines student learning behavior, academic performance, and early indicators of academic risk using the Open University Learning Analytics Dataset (OULAD).
 
-![Power BI Report — Overview](docs/figures/powerbi_overview.png)
+The project combines PySpark ETL, PostgreSQL data warehousing, statistical hypothesis testing, machine learning, and Power BI reporting to analyze **32,593 student-course registrations, 28,785 unique students, and 10,655,280 online activity records**.
+
+## Power BI Report Preview
+
+The four-page Power BI Desktop report connects directly to six PostgreSQL reporting views, presenting academic outcomes, learning behavior, student profiles, and early-warning predictions.
+
+### Overview
+
+![Power BI Overview](docs/screenshots/powerb1.png)
+
+### Learning Behavior and Academic Outcomes
+
+![Learning Behavior](docs/screenshots/powerb2.png)
+
+### Student Profiles
+
+![Student Profiles](docs/screenshots/powerb3.png)
+
+### Early Warning and Risk Analysis
+
+![Early Warning](docs/screenshots/powerb4.png)
+
+[View the complete Power BI report (PDF)](docs/powerbi-report.pdf)
 
 ## Key Questions and Findings
 
-| # | Question | Answer |
-|---|---|---|
-| 1 | Is studying often better than studying a lot at once? | Slightly. Students who logged in often with few clicks passed at **64.5%**, versus **60.1%** for those who logged in rarely with many clicks. Doing both worked best (**75.6%**), doing neither worst (**39.6%**). |
-| 2 | Which course resources do passing students use more? | They clicked more on every resource type. The clearest difference in how they split their time was a larger share on wikis and forums. |
-| 3 | Does the first assessment say anything about the final result? | Yes. On-time submitters passed at **68.0%**, late submitters at **38.9%** and non-submitters at **5.5%** (19 course presentations). |
-| 4 | What types of students are there? | K-Means found four active profiles, from **Active Forum Learners** (**73.6%** pass) to **Low-Engagement** (**44.9%**). Students with no early activity form a separate group (**8.8%**). |
-| 5 | Can at-risk students be found after four weeks? | Partly. Among the 20% ranked most at risk, **73 of 100** were truly at risk, versus 64 with a simple activity rule and 44 on average. ROC-AUC is **0.730** on 2014 data. |
+| Research Question | Findings |
+|---|---|
+| Is studying frequently better than studying intensively at once? | Students with high login frequency and low click volume achieved a **64.5%** pass rate, compared with **60.1%** for low-frequency, high-volume students. Combining both achieved **75.6%**, while low engagement in both resulted in **39.6%**. |
+| Which learning resources do successful students use more? | Passing students recorded more clicks across every resource type, with the clearest relative differences in wiki and forum usage. |
+| Does the first assessment indicate academic outcomes? | On-time submitters achieved a **68.0%** pass rate, late submitters **38.9%**, and non-submitters **5.5%**, across 19 course presentations. |
+| Can students be grouped by learning behavior? | K-Means identified four active behavioral profiles, with pass rates ranging from **44.9% to 73.6%**. Students with no early activity formed a separate group with an **8.8%** pass rate. |
+| Can academically at-risk students be identified after four weeks? | Among the 20% ranked most at risk, **73 out of 100** were genuinely at risk, compared with 64 using a simple activity rule and 44 using the overall cohort baseline. |
 
-Statistical tests, effect sizes and sensitivity checks: [analysis findings](docs/analysis-findings.md) and [early-warning findings](docs/early-warning-findings.md).
+Detailed statistical tests, effect sizes, and sensitivity analyses:
 
-## Power BI Report
+- [Learning Behavior Analysis](docs/analysis-findings.md)
+- [Early Warning Analysis](docs/early-warning-findings.md)
 
-The 4-page report connects directly to six PostgreSQL reporting views (`sql/powerbi_views.sql`, also exported as CSVs). Full PDF export: [docs/powerbi-report.pdf](docs/powerbi-report.pdf).
+## Technology Stack
 
-### Behavior and Outcomes (Questions 1–3)
-*Note: "Pass Rate by First Assessment Status (19 Presentations)" excludes the three CMA-first presentations with 100% post-due timestamps, showing 68.0% On Time, 38.9% Late, 32.1% Banked, and 5.5% Not Submitted (all 22 presentations: 32.7% Banked and 6.3% Not Submitted).*
+| Category | Technologies |
+|---|---|
+| Programming | Python 3.11 |
+| Data Processing | Apache Spark, PySpark 3.5.5 |
+| Data Storage | Apache Parquet, Snappy Compression |
+| Database | PostgreSQL 16 |
+| Data Warehousing | Star Schema, JDBC, ETL |
+| Analytical SQL | CTEs, Window Functions, Percentile Functions |
+| Statistical Analysis | NumPy, Pandas, SciPy |
+| Machine Learning | Spark ML, K-Means, Logistic Regression, Gradient-Boosted Trees |
+| Data Visualization | Power BI Desktop, Matplotlib, Seaborn |
+| Testing and Code Quality | pytest, Ruff |
+| Infrastructure and CI | Docker, Docker Compose, GitHub Actions |
 
-![Power BI Report — Behavior and Outcomes](docs/figures/powerbi_behavior.png)
+## System Architecture
 
-### Student Profiles (Question 4)
+```mermaid
+flowchart TD
+    A["OULAD Dataset<br/>7 CSV Files"] --> B["PySpark ETL"]
+    B --> C["Schema Validation<br/>40 Data Quality Checks"]
+    C --> D["Parquet Storage"]
+    D --> E["PostgreSQL Star Schema"]
 
-![Power BI Report — Student Profiles](docs/figures/powerbi_profiles.png)
+    E --> F["Analytical SQL"]
+    E --> G["Statistical Analysis"]
+    E --> H["K-Means Clustering"]
+    E --> I["Day-28 Early Warning Model"]
 
-### Early-Warning Model (Question 5, 2014 Test)
+    F --> J["PostgreSQL Reporting Views"]
+    G --> J
+    H --> J
+    I --> J
 
-![Power BI Report — Early Warning](docs/figures/powerbi_early_warning.png)
-
-## Pipeline Flow
-
-```text
-UCI OULAD ZIP (7 CSVs, ~443 MB, 10,900,970 raw rows)
-        │
-        ▼  src/download.py (idempotent fetch & row-count check)
-   data/raw/*.csv
-        │
-        ▼  PySpark ETL (src/schemas.py, src/quality.py, src/transform.py)
-        │  - Explicit StructType schemas (? -> NULL, no inferSchema)
-        │  - 40 data-quality checks logged without silent row drops
-        │  - Snappy Parquet outputs (clean: ~29 MB, star schema: ~27 MB)
-        ▼
-  PostgreSQL 16 Star Schema (sql/schema.sql, src/load.py)
-        ├── Dimensions: dim_course (22), dim_student (28,785), dim_activity_type (20)
-        ├── Facts: fact_student_course (32,593), fact_daily_activity (5,404,406)
-        └── Audit: data_quality_report (40)
-        │
-        ├──► Analysis (sql/*.sql, src/analysis.py, src/clustering.py, src/run_phase2.py)
-        │      - Q1–Q3 SQL + SciPy tests (60-day cohort, n = 26,268)
-        │      - Q4 Spark ML K-Means -> student_profiles (26,268)
-        │
-        └──► Early warning (src/early_warning.py, src/powerbi_prep.py, src/run_phase3.py)
-               - Q5 day-28 Spark ML (2013 -> 2014) -> early_warning_predictions (15,630),
-                 early_warning_metrics (35)
-               - 6 Power BI views (sql/powerbi_views.sql) & CSV exports -> Power BI Desktop
+    J --> K["Power BI Desktop"]
+    J --> L["CSV Exports"]
+    K --> M["PDF Report"]
 ```
 
-## Data Model and Key Decisions
+## Data Engineering and Data Model
 
-- **Registration vs. student grain:** One row in `studentInfo` is a student-course registration (`code_module, code_presentation, id_student`). Because `age_band` (72 students), `num_of_prev_attempts` (1,403), and `studied_credits` (1,149) vary across terms for the same student, they live in `fact_student_course`, while `dim_student` keeps only verified invariant attributes.
-- **Daily VLE grain and duplicates:** `fact_daily_activity` aggregates 10,655,280 raw `studentVle` rows to 5,404,406 daily student-resource rows while preserving all 39,605,099 clicks. Exact duplicate rows (787,170 excess rows, 3.19% click impact) are kept and logged because they cannot be separated from equal-click same-day sessions.
-- **Banked and missing assessments:** The 1,909 `is_banked = 1` transferred scores are separated from current-term first-assessment metrics; missing scores remain `NULL` (never filled with `0`). Full 40-check audit: [docs/data-quality.md](docs/data-quality.md).
-- **Fixed observation windows and leakage control:** Questions 1–4 use a 60-day enrolled cohort (`n = 26,268`; 6,325 excluded). Question 5 recomputes 14 features strictly from days `<= 28` (`n = 27,429`; 5,164 excluded), excludes personal/demographic fields (`gender`, `disability`, `region`, `imd_band`, `highest_education`, `age_band`) and `code_module`, fits all preprocessing, selection, and thresholds on 2013 only, and verifies invariance to post-day-28 mutations in `tests/test_early_warning.py`.
-- **Power BI layer:** Six views (`v_pbi_dim_course` 22, `v_pbi_student_course_overview` 32,593, merged `v_pbi_cohort_60` 26,268, `v_pbi_resource_usage_60` 18, `v_pbi_early_warning_predictions` 15,630, `v_pbi_early_warning_metrics` 25) avoid loading 5.4M daily rows into Power BI Desktop.
+The ETL pipeline processes seven OULAD CSV files using explicit PySpark schemas, validates data quality, generates compressed Parquet outputs, and loads analytical tables into PostgreSQL.
 
-## Setup and Reproduction
+### Star Schema
 
-Only Docker Desktop (with Docker Compose) is required—no local Java, Spark, or PostgreSQL installation is needed.
+| Table | Purpose | Records |
+|---|---|---:|
+| `dim_course` | Course and presentation dimensions | 22 |
+| `dim_student` | Unique student attributes | 28,785 |
+| `dim_activity_type` | Learning resource categories | 20 |
+| `fact_student_course` | Student-course registrations and derived features | 32,593 |
+| `fact_daily_activity` | Aggregated daily learning activity | 5,404,406 |
+| `student_profiles` | Behavioral profiles | 26,268 |
+| `early_warning_predictions` | Predictions for the 2014 test cohort | 15,630 |
 
-1. Create the local environment file (change `POSTGRES_PASSWORD` if desired; if Docker Desktop has limited free RAM, add `SPARK_DRIVER_MEMORY=2g` in `.env` and re-run `docker compose up -d` if containers are already running):
+### Key Engineering Decisions
+
+- **Explicit schema validation:** Defined Spark schemas without automatic type inference and standardized missing values as `NULL`.
+- **Data aggregation:** Reduced 10,655,280 raw activity records to 5,404,406 daily records while preserving all 39,605,099 clicks.
+- **Data integrity:** Separated student-level attributes from registration-level attributes to prevent inconsistencies across academic terms.
+- **Transparent quality auditing:** Logged duplicate records, missing values, transferred assessments, and other data quality findings without silently discarding ambiguous records.
+- **Idempotent loading:** Verified that repeated pipeline executions produce identical database row counts.
+- **Reporting optimization:** Created six PostgreSQL views to support Power BI without loading millions of daily activity records directly.
+
+[View the complete data quality audit](docs/data-quality.md)
+
+## Statistical Analysis and Machine Learning
+
+### Learning Behavior Analysis
+
+The behavioral analysis uses a fixed 60-day observation window covering 26,268 student-course registrations.
+
+Statistical methods include:
+
+- Pearson's chi-square and Fisher's exact tests
+- Cochran–Mantel–Haenszel stratified analysis
+- Mann–Whitney U tests with Holm–Bonferroni correction
+- Spearman correlation
+- Effect size and sensitivity analysis
+
+SQL results were cross-validated against PySpark outputs.
+
+### Student Behavioral Profiles
+
+K-Means clustering identifies four active learning profiles using five behavioral features standardized within each course presentation.
+
+| Student Profile | Description |
+|---|---|
+| Active Forum Learners | Frequent participation in discussion forums |
+| Content-Focused | Greater engagement with learning materials |
+| Quiz-Focused | Greater engagement with quizzes |
+| Low-Engagement | Limited interaction with learning resources |
+| No Early Activity | Students without early online activity, analyzed separately from K-Means |
+
+The selected four-cluster model achieved a Silhouette Score of **0.3467**, indicating modest cluster separation.
+
+### Early Warning Model
+
+The early-warning pipeline estimates academic risk using information available within the first 28 days.
+
+- Training data: 2013 academic presentations
+- Test data: 2014 academic presentations
+- Feature selection and preprocessing fitted exclusively on training data
+- Student-grouped five-fold cross-validation
+- Comparison of Logistic Regression, Gradient-Boosted Trees, and a simple activity-based rule
+- Exclusion of demographic attributes and course identifiers from model features
+- Automated checks against post-day-28 feature leakage
+
+Logistic Regression was selected because the more complex model did not achieve the predefined minimum improvement in cross-validation ROC-AUC.
+
+## Testing and Validation
+
+| Metric | Verified Result |
+|---|---|
+| Automated Tests | 29/29 passed |
+| Data Quality Audit | 40 checks |
+| Activity Record Aggregation | 49.28% fewer rows, with all clicks preserved |
+| Early Warning ROC-AUC | 0.730 on 2014 test data |
+| Precision Among the Top 20% At-Risk Group | 73.0%, compared with 64% for the activity-based rule and 44% for the cohort baseline |
+
+Additional validation includes:
+
+- SQL and PySpark result cross-validation
+- Repeated ETL execution and row-count consistency checks
+- Power BI reporting values verified against PostgreSQL results
+- Clean-clone installation and end-to-end pipeline reproduction
+- Automated linting and testing through GitHub Actions
+
+## Getting Started
+
+### Prerequisites
+
+- Docker Desktop
+- Docker Compose
+- Power BI Desktop (optional, for interactive reporting)
+
+No local Java, Spark, or PostgreSQL installation is required.
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/mertugur44/student-learning-analytics.git
+cd student-learning-analytics
+```
+
+### 2. Configure the Environment
 
 ```bash
 cp .env.example .env
 ```
 
-2. Build and start PostgreSQL and PySpark containers:
+For Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+If Docker has limited available memory, set `SPARK_DRIVER_MEMORY=2g` in the `.env` file.
+
+### 3. Start the Environment
 
 ```bash
 docker compose up -d --build
 ```
 
-3. Download and verify the 7 OULAD CSV files into `data/raw/`:
+### 4. Download the Dataset
 
 ```bash
 docker compose exec spark python -m src.download
 ```
 
-4. Run the PySpark ETL pipeline (Parquet export and idempotent PostgreSQL load):
+### 5. Run the ETL Pipeline
 
 ```bash
 docker compose exec spark python -m src.pipeline
 ```
 
-5. Run SQL cross-validation, hypothesis tests, K-Means profiling, and Q1–Q4 figures:
+### 6. Run Behavioral and Statistical Analysis
 
 ```bash
 docker compose exec spark python -m src.run_phase2
 ```
 
-6. Train and evaluate the day-28 early-warning model, create Power BI views, and export CSVs to `data/processed/powerbi/`:
+### 7. Run Early Warning Analysis and Prepare Power BI Data
 
 ```bash
 docker compose exec spark python -m src.run_phase3
 ```
 
-7. Run linting and unit tests (uses hand-calculated synthetic data; does not require the full OULAD download):
+This step trains and evaluates the early-warning model, creates PostgreSQL reporting views, and exports CSV files to `data/processed/powerbi/`.
+
+### 8. Run Tests and Code Quality Checks
 
 ```bash
 docker compose exec spark ruff check src tests
 docker compose exec spark pytest
 ```
 
+The automated tests use synthetic data and do not require the complete OULAD dataset.
+
+### 9. Stop the Environment
+
+```bash
+docker compose down
+```
+
 ## Limitations
 
-- **Observational data only:** All statistical findings and model weights reflect associations, not causal effects.
-- **CMA late-submission artifact:** Three presentations whose first scheduled assessment is a `CMA` (`CCC 2014B`, `CCC 2014J`, `DDD 2013B`, `n = 3,773`) show 100% of submitters with `date_submitted > due_date`, which is likely a recording artifact rather than individual lateness.
-- **Day-28 grading assumption and score-scale shift:** OULAD has `date_submitted` but no `date_graded`. If assessment scores are unavailable on day 28, 2014 ROC-AUC drops from **0.730** to **0.695** (F1 from **0.659** to **0.635**, close to the single active-days rule at **0.629**), though top-20% precision remains **71.4%**. In addition, post-hoc error analysis showed that a `weight = 0` TMA in `BBB 2014J` switched to `{1, 100}` coding, causing 98.4% of top-5% false positives and lowering full-model PR-AUC to **0.635** vs. **0.666** without scores ([docs/early-warning-findings.md](docs/early-warning-findings.md#7-post-hoc-error-analysis)).
-- **Single institution and 2013–2014 scope:** The early-warning model was evaluated on one university's 2013–2014 terms and may not generalize to other institutions or platforms. Furthermore, `2014B` started before `2013J` ended, so only `2014J` (**0.708** ROC-AUC) is strictly prospective.
+- **Observational data:** Statistical findings describe associations rather than causal relationships.
+- **Assessment recording artifacts:** Three CMA-first course presentations contain anomalous submission timestamps. The first-assessment comparison in the Power BI report excludes these presentations.
+- **Assessment score availability:** OULAD records submission dates but not grading dates. Excluding assessment scores reduces the 2014 ROC-AUC from 0.730 to 0.695, while top-20% precision remains 71.4%.
+- **Score-scale changes:** Post-hoc analysis identified a grading-scale change in BBB 2014J that affected false-positive predictions. The full-model PR-AUC was 0.635, compared with 0.666 without assessment scores.
+- **Generalizability:** The dataset represents one institution during 2013–2014. Results may not generalize to other educational environments.
+- **Temporal evaluation:** Because 2014B began before 2013J ended, only 2014J represents a strictly prospective evaluation, achieving a ROC-AUC of 0.708.
 
 ## Dataset Source and License
 
-- **Dataset:** [Open University Learning Analytics Dataset (OULAD)](https://archive.ics.uci.edu/dataset/349) — Kuzilek, J., Hlosta, M., & Zdrahal, Z. (2017), *Scientific Data*, [10.1038/sdata.2017.171](https://doi.org/10.1038/sdata.2017.171).
-- **Dataset License:** [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
+- **Dataset:** [Open University Learning Analytics Dataset (OULAD)](https://archive.ics.uci.edu/dataset/349)
+- **Publication:** Kuzilek, J., Hlosta, M., & Zdrahal, Z. (2017). Open University Learning Analytics Dataset. Scientific Data. [DOI: 10.1038/sdata.2017.171](https://doi.org/10.1038/sdata.2017.171)
+- **Dataset License:** [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)
+
+## Project Status
+
+The data pipeline, analytical models, and Power BI report were developed and validated in a local environment. The report is available through screenshots and a PDF export; it is not deployed to Power BI Service.
